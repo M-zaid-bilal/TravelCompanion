@@ -444,3 +444,36 @@ HOTEL_BOOKINGS = [
     {"id": "hb-3", "guest": "Sims", "room": 112, "type": "standard", "start_offset": 1, "nights": 2,
      "phone": "0345-7788990", "status": "Pending", "source": "Phone"},
 ]
+
+
+# ===========================================================================
+# Recommender features for the Trending Destinations cards
+# tags            -> content features (cosine similarity with the user's history)
+# peak_months     -> seasonal fit (northern valleys in summer, cities in winter)
+# family_score    -> 0..1, how well it suits children under 10
+# avg_daily_cost  -> rough PKR per person per day on the ground
+# ===========================================================================
+DESTINATION_FEATURES = {
+    "dubai":     {"tags": ["city", "shopping", "modern", "desert", "luxury"],     "peak_months": [11, 12, 1, 2, 3],      "family_score": 0.9, "avg_daily_cost": 45000},
+    "china":     {"tags": ["heritage", "history", "city", "culture"],              "peak_months": [4, 5, 9, 10],          "family_score": 0.6, "avg_daily_cost": 30000},
+    "saudi":     {"tags": ["religious", "pilgrimage", "heritage"],                 "peak_months": [10, 11, 12, 1, 2, 3],  "family_score": 0.7, "avg_daily_cost": 35000},
+    "japan":     {"tags": ["culture", "nature", "city", "modern"],                 "peak_months": [3, 4, 10, 11],         "family_score": 0.7, "avg_daily_cost": 55000},
+    "usa":       {"tags": ["city", "modern", "shopping", "museum"],                "peak_months": [5, 6, 9, 10],          "family_score": 0.7, "avg_daily_cost": 70000},
+    "karachi":   {"tags": ["city", "beach", "food", "heritage"],                   "peak_months": [11, 12, 1, 2],         "family_score": 0.7, "avg_daily_cost": 12000},
+    "lahore":    {"tags": ["heritage", "food", "culture", "history"],              "peak_months": [10, 11, 12, 1, 2, 3],  "family_score": 0.8, "avg_daily_cost": 10000},
+    "islamabad": {"tags": ["nature", "religious", "city", "hiking"],               "peak_months": [3, 4, 10, 11],         "family_score": 0.9, "avg_daily_cost": 12000},
+    "swat":      {"tags": ["mountains", "nature", "snow", "adventure"],            "peak_months": [5, 6, 7, 8, 9],        "family_score": 0.8, "avg_daily_cost": 9000},
+    "gilgit":    {"tags": ["mountains", "adventure", "nature", "trekking"],        "peak_months": [5, 6, 7, 8, 9],        "family_score": 0.5, "avg_daily_cost": 9000},
+    "naran":     {"tags": ["mountains", "lake", "nature", "adventure"],            "peak_months": [6, 7, 8, 9],           "family_score": 0.6, "avg_daily_cost": 8000},
+}
+
+# Synthetic past itineraries of other travellers (which trending destinations
+# they saved together). Feeds item-to-item collaborative filtering, e.g.
+# "travellers who added Islamabad also added Naran".
+PAST_ITINERARIES = [
+    ["islamabad", "naran"], ["islamabad", "naran", "gilgit"], ["islamabad", "swat"], ["lahore", "islamabad"],
+    ["lahore", "karachi"], ["swat", "naran"], ["gilgit", "naran"], ["dubai", "saudi"], ["dubai", "karachi"],
+    ["japan", "china"], ["usa", "dubai"], ["lahore", "islamabad", "swat"], ["saudi", "lahore"],
+    ["islamabad", "gilgit"], ["karachi", "dubai"], ["china", "dubai"], ["swat", "islamabad", "lahore"],
+    ["naran", "swat", "gilgit"], ["lahore", "dubai"], ["japan", "usa"],
+]

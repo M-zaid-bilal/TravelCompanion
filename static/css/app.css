@@ -574,3 +574,23 @@ table.orders { width: 100%; border-collapse: collapse; font-size: .84em; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: .35em .9em; font-size: .9em; margin: .3em 0 1em; }
 .kv dt { color: var(--muted); font-weight: 600; }
 .kv dd { margin: 0; }
+
+/* ---------------- Recommender: reason pills, budget, why-panel ---------------- */
+.dest-reason { display: inline-block; margin-top: .25em; font-style: normal; font-size: .62em; font-weight: 700; line-height: 1.25;
+  color: #0b5a40; background: var(--green-soft); border-radius: 8px; padding: .12em .5em; max-width: 100%; white-space: normal; }
+.dest-reason.warn { color: #8a4b00; background: #fff1dc; }
+.mega-grid .dest-reason { font-size: .56em; }
+body.a11y .dest-reason { font-size: .75em; white-space: normal; }
+.dest-grid.reranked .dest-card { animation: rerank .5s ease; }
+@keyframes rerank { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.budget-field { display: flex; align-items: center; gap: .4em; border: 1.5px solid var(--line); border-radius: 10px; padding: 0 .5em; background: #fff; min-width: 0; }
+.budget-field.invalid { border-color: var(--danger); }
+.budget-field input { border: 0; flex: 1; min-width: 0; padding: .45em 0; background: none; -moz-appearance: textfield; }
+.budget-field input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.why-panel { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .7rem; margin-bottom: .9rem; background: #fbfcfb; }
+.why-panel h3 { font-size: 14px; margin: 0 0 .3rem; }
+.why-panel p { margin: 0 0 .4rem; }
+.why-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.why-table th, .why-table td { padding: .15rem .25rem; text-align: right; border-bottom: 1px solid #eef1ef; }
+.why-table th:nth-child(2), .why-table td:nth-child(2) { text-align: left; }
+.why-table .why-group td { text-align: left; font-weight: 700; color: var(--muted); text-transform: uppercase; font-size: 10px; letter-spacing: .06em; padding-top: .45rem; }

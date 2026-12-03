@@ -1,0 +1,812 @@
+diff --git a/INTERACTIONS.md b/INTERACTIONS.md
+index 5c99a45..d0d9e04 100644
+--- a/INTERACTIONS.md
++++ b/INTERACTIONS.md
+@@ -145,6 +145,28 @@ State keys: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_
+ | 10.3 | Search → Stays in Islamabad | Margalla View Hotel shows *Live rate* (Daily Rates for the trip's start date) and Standard rooms left for the trip dates (*Sold out* disables Pre-book). |
+ | 10.4 | **Pre-book** Margalla View Hotel | A free Standard room is assigned; a *Pending* alert appears in Incoming Booking Alerts (room *Held* if the stay starts today) and the bell count goes up. |
+ 
++## 11. Trending Destinations recommender (Mega + Minimalist)
++
++The landmark cards are no longer in a fixed order. `recommender.py` ranks them with a hybrid score:
++**S(u, d, c) = w1·Trend(d, t) + w2·ContextMatch(d, c) + w3·UserSim(u, d)**.
++
++| Signal | What it uses | Notes |
++|--------|--------------|-------|
++| Trend | Views, searches, itinerary adds and bookings across all users, with exponential time decay (0.08 per day, half-life ≈ 9 days), compressed with log1p and scaled to 0–1 | Platform-wide log, seeded with 45 days of synthetic activity that follows the current season |
++| ContextMatch | 40% season of the start date, 30% party (family score if children under 10, otherwise adult-leaning), 15% budget, 15% two-way fare from the From city | Over-budget destinations score 0.4 on budget; your own From city is scaled down ×0.3 |
++| UserSim | 60% cosine similarity between the destination vector (tags, family score, international flag, daily cost) and your history; 40% item-to-item collaborative filtering from past itineraries | History = cities in your itinerary (+2) and your clicks (view 1, search 1, add 3, booking 5) |
++
++Weights: **cold start** (no history) 0.50 / 0.50 / 0; **with history** 0.35 / 0.35 / 0.30.
++
++| # | Control | User action | System response / state change | Req. |
++|---|---------|-------------|--------------------------------|------|
++| 11.1 | Trending cards | Open Mega or Minimalist | Cards are shown in ranked order per section. Minimalist shows the top 3 and **More** reveals the rest in ranked order; Mega shows all. | NFR6, NFR8 |
++| 11.2 | Reason pill under each landmark | View | One honest reason: *Your departure city*, *Above your budget*, *In your plans*, *Matches your trip style*, *Often paired with …*, *Peak season pick*, *Top-rated for families*, *Trending this week*, *Off-peak, fewer crowds* or *Easy reach from …*. | Explainability |
++| 11.3 | Dates / people / From | Change | `/api/recommendations` is called and the cards re-order in place with a short animation; pills update. | FR6, FR7 |
++| 11.4 | **Budget** (new, optional) | Type a PKR amount or clear it | Saved as `max_budget_pkr` (PKR 5,000 – 10,000,000, blank = no limit). Destinations whose cheapest two-way fare for the party is above it drop and show *Above your budget*. | PRD assumption 7 |
++| 11.5 | **+** quick-add / card tap / search / pre-book | Tap | Logged as add / view / search / booking for both Trend (everyone) and UserSim (you). The first + switches from cold start to personalised. | — |
++| 11.6 | "Why this order?" panel (beside the phone) | View | Rank, T, C, U and final score for every card, and whether you are in cold start. | — |
++
+ ---
+ 
+ ## Flow diagrams
+@@ -340,3 +362,24 @@ stateDiagram-v2
+     Booked --> Available: check out guest
+     BookedOnline --> Available: check out guest
+ ```
++
++### Recommender pipeline
++How a trip context and the event logs become the ranked Trending Destinations cards.
++
++```mermaid
++flowchart TD
++    Inputs["Trip inputs<br/>dates · From · adults · children · budget"] --> Ctx["ContextMatch<br/>season 40% · party 30%<br/>budget 15% · fare from From 15%"]
++    Events[("Platform event log<br/>view · search · add · booking")] --> Trend["Trend<br/>time-decayed activity, log1p, 0–1"]
++    History["Your itinerary cities + your clicks"] --> Cold{"Any history?"}
++    Cold -->|no: cold start| W1["Weights 0.50 · 0.50 · 0"]
++    Cold -->|yes| User["UserSim<br/>60% cosine on feature vectors<br/>40% item-to-item CF"]
++    User --> W2["Weights 0.35 · 0.35 · 0.30"]
++    Trend --> Score["S = w1·Trend + w2·Context + w3·UserSim"]
++    Ctx --> Score
++    W1 --> Score
++    W2 --> Score
++    Score --> Rank["Rank per section<br/>International · Local"]
++    Rank --> Cards["Cards re-ordered + reason pills<br/>Minimalist: top 3 + More"]
++    Cards -->|tap, +, search, pre-book| Events
++    Cards -->|tap, +| History
++```
+diff --git a/README.md b/README.md
+index 69707d8..3171ffe 100644
+--- a/README.md
++++ b/README.md
+@@ -43,7 +43,7 @@ python app.py
+ Open **http://127.0.0.1:5000**. It opens the side you used last (Minimalist view the first time).
+ To use a different port: `PORT=8000 python app.py` (macOS/Linux) or `set PORT=8000 && python app.py` (Windows).
+ 
+-Only Flask is required. Mermaid is bundled in `static/vendor/` so the flow diagrams work without internet. The Google Maps preview and calendar links need internet, because they open the real Google services.
++Flask and numpy are required (numpy powers the recommender). Mermaid is bundled in `static/vendor/` so the flow diagrams work without internet. The Google Maps preview and calendar links need internet, because they open the real Google services.
+ 
+ Prototype password for **Change Password**: `travel123`.
+ 
+@@ -57,6 +57,7 @@ travel_companion/
+ ├── services.py         Fare estimator, stay/dining/sight filters, validation, Google Calendar + .ics
+ ├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
+ ├── hotel_service.py    Daily rates, occupancy, room availability, traveller summary
++├── recommender.py      Hybrid recommender for the Trending Destinations cards (numpy)
+ ├── mock_data.py        Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
+ ├── views/
+ │   ├── restaurant_dashboard.py  Clean Restaurant Dashboard + hours, bookings, promote, Book table
+@@ -110,7 +111,7 @@ Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripSt
+ | FR9 Authentication / guest | Profile, sign out to guest, Change Password |
+ | FR10 Dining discovery | Results → Dining |
+ | NFR4 Offline | Offline view badges (localStorage cache) + *Simulate offline* |
+-| NFR6 Landmark visuals | Hand-drawn SVG landmark cards |
++| NFR6 Landmark visuals | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill |
+ | NFR8 Extensibility | Add a city to `mock_data.py` and it appears everywhere |
+ | Restaurant: show/update timings | Op Hours Edit (day by day or ranges) |
+ | Restaurant: share/update menu | Inline prices, per-item and menu-level Change Price, availability, More |
+@@ -120,6 +121,16 @@ Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripSt
+ 
+ Out of scope by design: Admin screens, real payments, real accounts.
+ 
++## Trending Destinations recommender
++
++The landmark cards on both home views are ranked by `recommender.py`:
++S = w1·Trend + w2·ContextMatch + w3·UserSim.
++
++- **Trend:** platform-wide views, searches, adds and bookings with exponential time decay. Seeded with 45 days of synthetic activity so it works on the first visit (cold start).
++- **ContextMatch:** season of the start date, party (children under 10), two-way fare from the From city, and the new optional **Budget** field.
++- **UserSim:** cosine similarity between destination feature vectors and your itinerary + clicks, blended with item-to-item collaborative filtering.
++- Weights are 0.5 / 0.5 / 0 with no history and 0.35 / 0.35 / 0.30 once you have some. Each card shows a short reason, and the panel beside the phone shows the full score breakdown. See section 11 of `INTERACTIONS.md`.
++
+ ## Assumptions made for the owner sketches
+ 
+ - **Opening hours** follow the Menu Mgmt sketch (Mon 9–5, Tue 10–5, Wed 11–5, Sat 9am–12am). Thu, Fri and Sun were not on paper, so they use the Dashboard sketch (9–5 weekdays, 8am–12am weekends).
+diff --git a/app.py b/app.py
+index 8d23179..fe1efee 100644
+--- a/app.py
++++ b/app.py
+@@ -28,6 +28,7 @@ from views.restaurant_dashboard import bp as restaurant_dashboard_bp
+ from views.restaurant_menu import bp as restaurant_menu_bp
+ from views.hotel_dashboard import bp as hotel_dashboard_bp
+ import hotel_service
++import recommender
+ 
+ app = Flask(__name__)
+ app.secret_key = os.environ.get("OTC_SECRET", "dev-only-secret-change-me")
+@@ -85,10 +86,14 @@ def track_role():
+         current_state().active_role = "hotel"
+ 
+ 
+-def trending_sections(order_key):
++def trending_sections(state):
++    """Trending Destinations cards, ranked by the hybrid recommender (recommender.py)."""
++    ranking = recommender.recommend_for(state)
++    cards = {d["id"]: d for items in TRENDING.values() for d in items}
+     out = {}
+-    for region, items in TRENDING.items():
+-        out[region] = [dict(d, city_info=CITIES[d["city"]]) for d in sorted(items, key=lambda d: d[order_key])]
++    for region in ("international", "local"):
++        out[region] = [dict(cards[r["id"]], city_info=CITIES[cards[r["id"]]["city"]], rec=r) for r in ranking[region]]
++    out["meta"] = {"weights": ranking["weights"], "cold_start": ranking["cold_start"], "month": ranking["month"]}
+     return out
+ 
+ 
+@@ -109,14 +114,14 @@ def index():
+ def mega():
+     state = current_state()
+     state.last_home = "mega"
+-    return render_template("mega.html", view="mega", trending=trending_sections("mega_order"))
++    return render_template("mega.html", view="mega", trending=trending_sections(state))
+ 
+ 
+ @app.route("/minimal")
+ def minimal():
+     state = current_state()
+     state.last_home = "minimal"
+-    return render_template("minimal.html", view="minimal", trending=trending_sections("rank"))
++    return render_template("minimal.html", view="minimal", trending=trending_sections(state))
+ 
+ 
+ @app.route("/results")
+@@ -132,8 +137,13 @@ def results():
+ 
+     ctx = {"view": "results", "tab": tab, "sort": sort, "stay_type": stay_type, "cuisine": cuisine,
+            "min_rating": min_rating, "max_price": max_price, "ceiling": ceiling,
+-           "sorts": services.STAY_SORTS, "trending": trending_sections("rank")}
++           "sorts": services.STAY_SORTS, "trending": trending_sections(state)}
+     if state.to_city and not state.offline_mode:
++        # Recommender signal: count a search once per destination + start date
++        search_key = f"{state.to_city}:{state.start_date}"
++        if state.last_search_key != search_key:
++            state.last_search_key = search_key
++            recommender.log_city(state, state.to_city, "search")
+         # Partner listings managed on the owner side (live rate, rooms left, offers, promotions)
+         hotel_live = hotel_service.customer_summary(state) if state.to_city == state.hotel_profile["city"] else None
+         overrides = {state.hotel_profile["id"]: hotel_live["rate"]} if hotel_live else None
+@@ -215,6 +225,19 @@ def api_trip():
+         "to_city": state.to_city, "adults": state.adults, "children_under_10": state.children_under_10,
+     }
+     incoming = payload()
++    if "max_budget_pkr" in incoming:
++        # Optional budget: blank clears it, otherwise PKR 5,000 - 10,000,000
++        raw = str(incoming["max_budget_pkr"]).replace(",", "").strip()
++        if not raw:
++            state.max_budget_pkr = None
++        else:
++            try:
++                budget = int(float(raw))
++            except ValueError:
++                return fail("Budget must be a number in PKR.", errors={"max_budget_pkr": "Budget must be a number."})
++            if not 5000 <= budget <= 10_000_000:
++                return fail("Budget must be between PKR 5,000 and PKR 10,000,000.", errors={"max_budget_pkr": "Out of range"})
++            state.max_budget_pkr = budget
+     for key in data:
+         if key in incoming:
+             data[key] = int(incoming[key]) if key in ("adults", "children_under_10") else incoming[key]
+@@ -226,7 +249,7 @@ def api_trip():
+         return fail(next(iter(errors.values())), errors=errors)
+     for key, value in data.items():
+         setattr(state, key, value)
+-    return ok(trip=data, nights=state.nights(),
++    return ok(trip=dict(data, max_budget_pkr=state.max_budget_pkr), nights=state.nights(),
+               summary=trip_summary(state))
+ 
+ 
+@@ -247,10 +270,17 @@ def api_select_destination():
+     if dest["city"] == state.from_city:
+         return fail(f"You are already travelling from {CITIES[dest['city']]['name']}. Change From first.")
+     state.to_city = dest["city"]
++    recommender.log_interaction(state, dest["id"], "view")
+     return ok(to_city=dest["city"], to_name=CITIES[dest["city"]]["name"], summary=trip_summary(state),
+               results_url=url_for("results"))
+ 
+ 
++@app.get("/api/recommendations")
++def api_recommendations():
++    """Ranked Trending Destinations for this user and trip (used to re-rank the cards live)."""
++    return jsonify(recommender.recommend_for(current_state()))
++
++
+ @app.get("/api/cities")
+ def api_cities():
+     return jsonify(services.search_cities(request.args.get("q", "")))
+@@ -274,6 +304,7 @@ def api_quick_add():
+     block, error = state.quick_add(payload().get("id"))
+     if error:
+         return fail(error, already=True, count=state.item_count())
++    recommender.log_interaction(state, payload().get("id"), "add")
+     return ok(message=f"{block['title']} added for {services.nice_date(block['start'])}–{services.nice_date(block['end'])}",
+               count=state.item_count())
+ 
+@@ -317,6 +348,9 @@ def api_itinerary_add():
+         return fail("Unknown item type")
+     if error:
+         return fail(error, count=state.item_count())
++    # Recommender signal: pre-booking counts as a booking, everything else as an add
++    action = "booking" if kind == "stay" and data.get("prebook") else "add"
++    recommender.log_city(state, block["city"] if kind != "fare" else state.to_city, action)
+     return ok(message=msg, count=state.item_count())
+ 
+ 
+diff --git a/mock_data.py b/mock_data.py
+index 39c2466..8a8cbf2 100644
+--- a/mock_data.py
++++ b/mock_data.py
+@@ -444,3 +444,36 @@ HOTEL_BOOKINGS = [
+     {"id": "hb-3", "guest": "Sims", "room": 112, "type": "standard", "start_offset": 1, "nights": 2,
+      "phone": "0345-7788990", "status": "Pending", "source": "Phone"},
+ ]
++
++
++# ===========================================================================
++# Recommender features for the Trending Destinations cards
++# tags            -> content features (cosine similarity with the user's history)
++# peak_months     -> seasonal fit (northern valleys in summer, cities in winter)
++# family_score    -> 0..1, how well it suits children under 10
++# avg_daily_cost  -> rough PKR per person per day on the ground
++# ===========================================================================
++DESTINATION_FEATURES = {
++    "dubai":     {"tags": ["city", "shopping", "modern", "desert", "luxury"],     "peak_months": [11, 12, 1, 2, 3],      "family_score": 0.9, "avg_daily_cost": 45000},
++    "china":     {"tags": ["heritage", "history", "city", "culture"],              "peak_months": [4, 5, 9, 10],          "family_score": 0.6, "avg_daily_cost": 30000},
++    "saudi":     {"tags": ["religious", "pilgrimage", "heritage"],                 "peak_months": [10, 11, 12, 1, 2, 3],  "family_score": 0.7, "avg_daily_cost": 35000},
++    "japan":     {"tags": ["culture", "nature", "city", "modern"],                 "peak_months": [3, 4, 10, 11],         "family_score": 0.7, "avg_daily_cost": 55000},
++    "usa":       {"tags": ["city", "modern", "shopping", "museum"],                "peak_months": [5, 6, 9, 10],          "family_score": 0.7, "avg_daily_cost": 70000},
++    "karachi":   {"tags": ["city", "beach", "food", "heritage"],                   "peak_months": [11, 12, 1, 2],         "family_score": 0.7, "avg_daily_cost": 12000},
++    "lahore":    {"tags": ["heritage", "food", "culture", "history"],              "peak_months": [10, 11, 12, 1, 2, 3],  "family_score": 0.8, "avg_daily_cost": 10000},
++    "islamabad": {"tags": ["nature", "religious", "city", "hiking"],               "peak_months": [3, 4, 10, 11],         "family_score": 0.9, "avg_daily_cost": 12000},
++    "swat":      {"tags": ["mountains", "nature", "snow", "adventure"],            "peak_months": [5, 6, 7, 8, 9],        "family_score": 0.8, "avg_daily_cost": 9000},
++    "gilgit":    {"tags": ["mountains", "adventure", "nature", "trekking"],        "peak_months": [5, 6, 7, 8, 9],        "family_score": 0.5, "avg_daily_cost": 9000},
++    "naran":     {"tags": ["mountains", "lake", "nature", "adventure"],            "peak_months": [6, 7, 8, 9],           "family_score": 0.6, "avg_daily_cost": 8000},
++}
++
++# Synthetic past itineraries of other travellers (which trending destinations
++# they saved together). Feeds item-to-item collaborative filtering, e.g.
++# "travellers who added Islamabad also added Naran".
++PAST_ITINERARIES = [
++    ["islamabad", "naran"], ["islamabad", "naran", "gilgit"], ["islamabad", "swat"], ["lahore", "islamabad"],
++    ["lahore", "karachi"], ["swat", "naran"], ["gilgit", "naran"], ["dubai", "saudi"], ["dubai", "karachi"],
++    ["japan", "china"], ["usa", "dubai"], ["lahore", "islamabad", "swat"], ["saudi", "lahore"],
++    ["islamabad", "gilgit"], ["karachi", "dubai"], ["china", "dubai"], ["swat", "islamabad", "lahore"],
++    ["naran", "swat", "gilgit"], ["lahore", "dubai"], ["japan", "usa"],
++]
+diff --git a/recommender.py b/recommender.py
+new file mode 100644
+index 0000000..b092edb
+--- /dev/null
++++ b/recommender.py
+@@ -0,0 +1,270 @@
++"""
++recommender.py
++Context-Aware Hybrid Recommender for the Trending Destinations cards.
++
++Each destination d gets a relevance score for user u in trip context c:
++
++    S(u, d, c) = w1 * Trend(d, t) + w2 * ContextMatch(d, c) + w3 * UserSim(u, d)
++
++  * Trend      platform activity (views, searches, itinerary adds, bookings)
++               with exponential time decay, so this week's surge beats stale
++               all-time favourites. Works for brand-new users (cold start).
++  * Context    season of the travel date, party (children under 10 or not),
++               two-way fare from the From city, and the optional budget.
++  * UserSim    content-based cosine similarity between the destination's
++               feature vector and the user's history, blended with
++               item-to-item collaborative filtering ("travellers who added
++               Islamabad also added Naran").
++
++Cold start: with no user history, w3 = 0 and the weights become (0.5, 0.5, 0).
++Only numpy is needed.
++"""
++
++import datetime as dt
++import math
++import random
++
++import numpy as np
++
++import services
++from mock_data import CITIES, DESTINATION_FEATURES, PAST_ITINERARIES, TRENDING
++
++ACTION_WEIGHTS = {"view": 1.0, "search": 1.0, "add": 3.0, "booking": 5.0}
++DECAY_PER_DAY = 0.08            # half-life of about 8.7 days
++WEIGHTS_WITH_HISTORY = (0.35, 0.35, 0.30)
++WEIGHTS_COLD_START = (0.50, 0.50, 0.00)
++
++
++# ---------------------------------------------------------------------------
++# Platform-wide event log (shared by every session, like an analytics table)
++# ---------------------------------------------------------------------------
++class EventLog:
++    def __init__(self):
++        self.events = []        # (destination_id, action, datetime)
++
++    def log(self, destination_id, action, when=None):
++        if destination_id in DESTINATION_FEATURES and action in ACTION_WEIGHTS:
++            self.events.append((destination_id, action, when or dt.datetime.now()))
++
++    def seed(self, now=None):
++        """Synthetic history for the last 45 days so Trend has data from the first visit.
++        Activity follows the season of *today*: in-season destinations get more events,
++        and Lahore and Dubai get an extra surge this week when they are in season."""
++        now = now or dt.datetime.now()
++        rng = random.Random(42)
++        surging = {"lahore": 5, "dubai": 4}
++        for dest, feats in DESTINATION_FEATURES.items():
++            in_season = now.month in feats["peak_months"]
++            rate = 3 if in_season else 1
++            for day in range(45):
++                count = rate + (surging.get(dest, 0) if day < 7 and in_season else 0)
++                for _ in range(rng.randint(0, count)):
++                    action = rng.choices(["view", "search", "add", "booking"], weights=[5, 3, 2, 1])[0]
++                    self.events.append((dest, action, now - dt.timedelta(days=day, hours=rng.randint(0, 23))))
++
++    def trend_raw(self, now=None):
++        now = now or dt.datetime.now()
++        raw = {d: 0.0 for d in DESTINATION_FEATURES}
++        for dest, action, when in self.events:
++            age_days = max(0.0, (now - when).total_seconds() / 86400)
++            raw[dest] += ACTION_WEIGHTS[action] * math.exp(-DECAY_PER_DAY * age_days)
++        return raw
++
++    def count_last_7_days(self, now=None):
++        now = now or dt.datetime.now()
++        counts = {d: 0 for d in DESTINATION_FEATURES}
++        for dest, _, when in self.events:
++            if (now - when).days < 7:
++                counts[dest] += 1
++        return counts
++
++
++# ---------------------------------------------------------------------------
++# The hybrid recommender
++# ---------------------------------------------------------------------------
++class DestinationRecommender:
++    def __init__(self, event_log):
++        self.event_log = event_log
++        self.destinations = []
++        for scope, items in TRENDING.items():
++            for card in items:
++                feats = DESTINATION_FEATURES[card["id"]]
++                self.destinations.append({**card, **feats, "scope": scope})
++        self.ids = [d["id"] for d in self.destinations]
++        self.index = {d_id: i for i, d_id in enumerate(self.ids)}
++        self.vocab = sorted({t for d in self.destinations for t in d["tags"]})
++        self.item_vectors = np.array([self.vectorize(d) for d in self.destinations])
++        self.cf_similarity = self.build_cf(PAST_ITINERARIES)
++
++    def vectorize(self, dest):
++        """[tag one-hot ..., family_score, is_international, cost (0..1)]"""
++        max_cost = max(d["avg_daily_cost"] for d in DESTINATION_FEATURES.values())
++        tags = [1.0 if t in dest["tags"] else 0.0 for t in self.vocab]
++        return np.array(tags + [dest["family_score"], 1.0 if dest["scope"] == "international" else 0.0,
++                                dest["avg_daily_cost"] / max_cost], dtype=float)
++
++    def build_cf(self, baskets):
++        """Item-item cosine similarity over the 'which itineraries contain it' matrix."""
++        matrix = np.zeros((len(self.ids), len(baskets)))
++        for j, basket in enumerate(baskets):
++            for d_id in basket:
++                if d_id in self.index:
++                    matrix[self.index[d_id], j] = 1.0
++        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
++        norms[norms == 0] = 1.0
++        unit = matrix / norms
++        sim = unit @ unit.T
++        np.fill_diagonal(sim, 0.0)
++        return sim
++
++    @staticmethod
++    def cosine(a, b):
++        denom = np.linalg.norm(a) * np.linalg.norm(b)
++        return float(a @ b / denom) if denom else 0.0
++
++    # ----- the three signals ----------------------------------------------
++    def trend_scores(self):
++        raw = self.event_log.trend_raw()
++        top = math.log1p(max(raw.values()))
++        # log1p compresses big counts so one viral destination cannot swamp the others
++        return {d: (math.log1p(raw[d]) / top if top else 0.0) for d in raw}
++
++    def context_scores(self, month, adults, children, from_city, budget):
++        fares = {}
++        for d in self.destinations:
++            options = services.estimate_fares(from_city, d["city"], adults, children) if from_city else []
++            fares[d["id"]] = options[0]["total"] if options else None
++        known = [f for f in fares.values() if f]
++        max_fare = max(known) if known else 1
++        out = {}
++        for d in self.destinations:
++            fare = fares[d["id"]]
++            home = from_city == d["city"]
++            season = 1.0 if month in d["peak_months"] else 0.35
++            party = d["family_score"] if children > 0 else 1.0 - 0.3 * d["family_score"]
++            over_budget = bool(budget and fare and fare > budget)
++            budget_fit = 0.4 if over_budget else 1.0
++            origin_fit = 0.0 if home or fare is None else 1.0 - 0.6 * fare / max_fare
++            score = 0.40 * season + 0.30 * party + 0.15 * budget_fit + 0.15 * origin_fit
++            out[d["id"]] = {"score": score, "season": season, "party": party, "budget_fit": budget_fit,
++                            "origin_fit": origin_fit, "fare": fare, "home": home, "over_budget": over_budget}
++        return out
++
++    def user_scores(self, history):
++        """history: {destination_id: weight}. Returns ({id: score}, {id: (partner, sim)})."""
++        if not history:
++            return {d: 0.0 for d in self.ids}, {}
++        weights = np.array([history.get(d, 0.0) for d in self.ids])
++        user_vec = (weights[:, None] * self.item_vectors).sum(axis=0) / weights.sum()
++        scores, partners = {}, {}
++        for i, d_id in enumerate(self.ids):
++            content = self.cosine(user_vec, self.item_vectors[i])
++            contrib = [(h, self.cf_similarity[self.index[h], i] * w) for h, w in history.items() if h != d_id]
++            total_w = sum(w for h, w in history.items() if h != d_id)
++            cf = sum(c for _, c in contrib) / total_w if total_w else 0.0
++            if contrib:
++                best = max(contrib, key=lambda x: x[1])
++                partners[d_id] = (best[0], float(self.cf_similarity[self.index[best[0]], i]))
++            scores[d_id] = float(0.6 * content + 0.4 * min(1.0, cf * 2))   # CF is sparse, so it is scaled up
++        return scores, partners
++
++    # ----- ranking ------------------------------------------------------------
++    def recommend(self, start_date, adults=2, children=1, from_city="", budget=None, history=None):
++        try:
++            month = dt.date.fromisoformat(start_date).month
++        except (TypeError, ValueError):
++            month = dt.date.today().month
++        history = {k: v for k, v in (history or {}).items() if k in self.index and v > 0}
++        cold_start = not history
++        w_trend, w_context, w_user = WEIGHTS_COLD_START if cold_start else WEIGHTS_WITH_HISTORY
++
++        trend = self.trend_scores()
++        trend_rank = {d: r for r, d in enumerate(sorted(trend, key=trend.get, reverse=True))}
++        context = self.context_scores(month, adults, children, from_city, budget)
++        user, partners = self.user_scores(history)
++        recent = self.event_log.count_last_7_days()
++
++        ranked = []
++        for d in self.destinations:
++            d_id = d["id"]
++            score = w_trend * trend[d_id] + w_context * context[d_id]["score"] + w_user * user[d_id]
++            if context[d_id]["home"]:
++                score *= 0.3            # you are already there
++            ranked.append({
++                "id": d_id, "label": d["label"], "scope": d["scope"], "score": round(float(score), 4),
++                "trend": round(float(trend[d_id]), 3), "context": round(float(context[d_id]["score"]), 3),
++                "user": round(float(user[d_id]), 3),
++                "fare": context[d_id]["fare"], "over_budget": context[d_id]["over_budget"], "recent_7d": recent[d_id],
++                "reason": self.explain(d, month, children, context[d_id], user[d_id], partners.get(d_id),
++                                       trend_rank[d_id], history, from_city),
++            })
++        ranked.sort(key=lambda x: x["score"], reverse=True)
++        return {
++            "international": [r for r in ranked if r["scope"] == "international"],
++            "local": [r for r in ranked if r["scope"] == "local"],
++            "weights": {"trend": w_trend, "context": w_context, "user": w_user},
++            "cold_start": cold_start,
++            "month": month,
++        }
++
++    def explain(self, dest, month, children, ctx, user_score, partner, trend_rank, history, from_city):
++        """One short, honest pill per card (the first rule that applies)."""
++        if ctx["home"]:
++            return "Your departure city"
++        if ctx["over_budget"]:
++            return "Above your budget"
++        if dest["id"] in history and history[dest["id"]] >= 3:
++            return "In your plans"
++        if user_score > 0.65:
++            return "Matches your trip style"
++        if partner and partner[1] >= 0.5:
++            return f"Often paired with {next(d['label'] for d in self.destinations if d['id'] == partner[0])}"
++        if month in dest["peak_months"]:
++            return "Peak season pick"
++        if children > 0 and dest["family_score"] >= 0.8:
++            return "Top-rated for families"
++        if trend_rank < 3:
++            return "Trending this week"
++        if month not in dest["peak_months"]:
++            return "Off-peak, fewer crowds"
++        return f"Easy reach from {CITIES[from_city]['name']}" if from_city else "Worth a look"
++
++
++# ---------------------------------------------------------------------------
++# Module-level engine used by the Flask routes
++# ---------------------------------------------------------------------------
++EVENTS = EventLog()
++EVENTS.seed()
++ENGINE = DestinationRecommender(EVENTS)
++
++CITY_TO_DEST = {d["city"]: d["id"] for items in TRENDING.values() for d in items}
++
++
++def user_history(state):
++    """Weights from this session: saved itinerary cities (+2 each) and logged interactions."""
++    history = {}
++    for block in state.blocks:
++        dest = CITY_TO_DEST.get(block["city"])
++        if dest and block["kind"] != "transit":
++            history[dest] = history.get(dest, 0.0) + 2.0
++    for dest, action in state.rec_history:
++        history[dest] = history.get(dest, 0.0) + ACTION_WEIGHTS.get(action, 0.0)
++    return history
++
++
++def recommend_for(state):
++    return ENGINE.recommend(state.start_date, state.adults, state.children_under_10, state.from_city,
++                            state.max_budget_pkr, user_history(state))
++
++
++def log_interaction(state, destination_id, action):
++    """Writes to the platform log (Trend) and this user's history (UserSim)."""
++    if destination_id in DESTINATION_FEATURES:
++        EVENTS.log(destination_id, action)
++        state.rec_history.append((destination_id, action))
++
++
++def log_city(state, city_id, action):
++    dest = CITY_TO_DEST.get(city_id)
++    if dest:
++        log_interaction(state, dest, action)
+diff --git a/requirements.txt b/requirements.txt
+index 90ce11d..7a21ed1 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1 +1,2 @@
+ Flask>=3.0,<4
++numpy>=1.26
+diff --git a/state.py b/state.py
+index 055a747..cb5b415 100644
+--- a/state.py
++++ b/state.py
+@@ -130,6 +130,9 @@ class TripState:
+     to_city: str = ""
+     adults: int = 2
+     children_under_10: int = 1
++    max_budget_pkr: int = None          # optional budget (two-way fare for the whole party)
++    rec_history: list = field(default_factory=list)   # (destination_id, action) for the recommender
++    last_search_key: str = ""
+     saved_itinerary: dict = field(default_factory=seed_itinerary)
+     accessibility_mode: bool = False
+     speak_aloud: bool = False
+diff --git a/static/css/app.css b/static/css/app.css
+index 2329b34..f438e51 100644
+--- a/static/css/app.css
++++ b/static/css/app.css
+@@ -574,3 +574,23 @@ table.orders { width: 100%; border-collapse: collapse; font-size: .84em; }
+ .kv { display: grid; grid-template-columns: auto 1fr; gap: .35em .9em; font-size: .9em; margin: .3em 0 1em; }
+ .kv dt { color: var(--muted); font-weight: 600; }
+ .kv dd { margin: 0; }
++
++/* ---------------- Recommender: reason pills, budget, why-panel ---------------- */
++.dest-reason { display: inline-block; margin-top: .25em; font-style: normal; font-size: .62em; font-weight: 700; line-height: 1.25;
++  color: #0b5a40; background: var(--green-soft); border-radius: 8px; padding: .12em .5em; max-width: 100%; white-space: normal; }
++.dest-reason.warn { color: #8a4b00; background: #fff1dc; }
++.mega-grid .dest-reason { font-size: .56em; }
++body.a11y .dest-reason { font-size: .75em; white-space: normal; }
++.dest-grid.reranked .dest-card { animation: rerank .5s ease; }
++@keyframes rerank { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
++.budget-field { display: flex; align-items: center; gap: .4em; border: 1.5px solid var(--line); border-radius: 10px; padding: 0 .5em; background: #fff; min-width: 0; }
++.budget-field.invalid { border-color: var(--danger); }
++.budget-field input { border: 0; flex: 1; min-width: 0; padding: .45em 0; background: none; -moz-appearance: textfield; }
++.budget-field input::-webkit-inner-spin-button { -webkit-appearance: none; }
++.why-panel { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .7rem; margin-bottom: .9rem; background: #fbfcfb; }
++.why-panel h3 { font-size: 14px; margin: 0 0 .3rem; }
++.why-panel p { margin: 0 0 .4rem; }
++.why-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
++.why-table th, .why-table td { padding: .15rem .25rem; text-align: right; border-bottom: 1px solid #eef1ef; }
++.why-table th:nth-child(2), .why-table td:nth-child(2) { text-align: left; }
++.why-table .why-group td { text-align: left; font-weight: 700; color: var(--muted); text-transform: uppercase; font-size: 10px; letter-spacing: .06em; padding-top: .45rem; }
+diff --git a/static/js/app.js b/static/js/app.js
+index a9a5233..56097a7 100644
+--- a/static/js/app.js
++++ b/static/js/app.js
+@@ -178,10 +178,10 @@
+   function showTripError(message, field) {
+     const err = $("#tripError");
+     if (err) err.textContent = message || "";
+-    $$(".city-field, .date-field").forEach((f) => f.classList.remove("invalid"));
++    $$(".city-field, .date-field, .budget-field").forEach((f) => f.classList.remove("invalid"));
+     if (field) {
+       const input = $(`[data-trip-field="${field}"], [data-city-field="${field}"]`);
+-      if (input) (input.closest(".city-field, .date-field") || input).classList.add("invalid");
++      if (input) (input.closest(".city-field, .date-field, .budget-field") || input).classList.add("invalid");
+     }
+   }
+ 
+@@ -215,14 +215,78 @@
+     const cta = $("#searchCta");
+     if (cta) cta.classList.toggle("ready", Boolean(t.to_city));
+     $$(".dest-card").forEach((c) => c.classList.toggle("is-selected", c.dataset.city === t.to_city));
++    rerank();
+     return res;
+   }
+ 
++  /* ------------------------------------------------------------------------
++     Recommender: re-rank the Trending Destinations cards in place
++     ------------------------------------------------------------------------ */
++  async function rerank() {
++    if (!$(".dest-grid")) return;
++    let data;
++    try {
++      data = await fetch("/api/recommendations").then((r) => r.json());
++    } catch (err) {
++      return;
++    }
++    let moved = false;
++    ["international", "local"].forEach((region) => {
++      const grid = $(`.dest-grid[data-region="${region}"]`);
++      if (!grid) return;
++      const before = $$(".dest-card", grid).map((c) => c.dataset.dest).join(",");
++      data[region].forEach((rec, i) => {
++        const card = grid.querySelector(`.dest-card[data-dest="${rec.id}"]`);
++        if (!card) return;
++        grid.append(card);
++        // Minimalist view: only the top 3 are visible until "More" is tapped
++        if (grid.classList.contains("min-grid")) card.classList.toggle("extra", i >= 3);
++        const pill = card.querySelector(".dest-reason");
++        if (pill) {
++          pill.textContent = rec.reason;
++          pill.classList.toggle("warn", rec.over_budget || rec.reason === "Your departure city");
++        }
++      });
++      if ($$(".dest-card", grid).map((c) => c.dataset.dest).join(",") !== before) {
++        moved = true;
++        grid.classList.remove("reranked");
++        void grid.offsetWidth;
++        grid.classList.add("reranked");
++      }
++    });
++    renderWhy(data);
++    if (moved) announce("Trending destinations re-ranked for your trip");
++  }
++
++  function renderWhy(data) {
++    const body = $("#whyBody");
++    if (!body) return;
++    const f = (n) => Number(n).toFixed(2);
++    body.innerHTML = "";
++    ["international", "local"].forEach((region) => {
++      const head = document.createElement("tr");
++      head.className = "why-group";
++      head.innerHTML = `<td colspan="6">${region[0].toUpperCase() + region.slice(1)}</td>`;
++      body.append(head);
++      data[region].forEach((r, i) => {
++        const tr = document.createElement("tr");
++        tr.innerHTML = `<td>${i + 1}</td><td></td><td>${f(r.trend)}</td><td>${f(r.context)}</td><td>${f(r.user)}</td><td><b>${f(r.score)}</b></td>`;
++        tr.children[1].textContent = r.label;
++        body.append(tr);
++      });
++    });
++    $("#whyMode").innerHTML = data.cold_start
++      ? "<b>Cold start</b>: no history yet, so Trend and Context decide (50/50)."
++      : "<b>Personalised</b>: Trend 35%, Context 35%, your history 30%.";
++  }
++
+   document.addEventListener("change", (e) => {
+     const el = e.target;
+     if (el.matches("[data-trip-field]")) {
+       const key = el.dataset.tripField;
+-      updateTrip({ [key]: el.type === "number" ? Number(el.value) : el.value });
++      // The budget may be left blank (no limit), so it is sent as typed
++      const value = key === "max_budget_pkr" ? el.value : el.type === "number" ? Number(el.value) : el.value;
++      updateTrip({ [key]: value });
+     } else if (el.matches("[data-city-field]")) {
+       const key = el.dataset.cityField;
+       if (!el.value.trim()) {
+@@ -388,6 +452,7 @@
+     btn.setAttribute("aria-label", btn.getAttribute("aria-label").replace("Add to itinerary", "Already in itinerary"));
+     setBadge(res.count);
+     toast(res.message, { link: OTC.itineraryUrl });
++    rerank();
+   }
+ 
+   /* ------------------------------------------------------------------------
+diff --git a/templates/_macros.html b/templates/_macros.html
+index 92e12ad..6f93baf 100644
+--- a/templates/_macros.html
++++ b/templates/_macros.html
+@@ -158,7 +158,9 @@
+   <button type="button" class="dest-main" data-select-dest="{{ d.id }}"
+           aria-label="{{ d.label }}, {{ d.landmark }}. Set {{ d.city_info.name }} as destination">
+     <span class="dest-art">{{ landmark(d.art) }}</span>
+-    <span class="dest-text"><strong>{{ d.label }}</strong><small>{{ d.landmark }}</small></span>
++    <span class="dest-text"><strong>{{ d.label }}</strong><small>{{ d.landmark }}</small>
++      {# Explainability pill from the recommender (why this card is ranked here) #}
++      {% if d.rec %}<em class="dest-reason{{ ' warn' if d.rec.over_budget or d.rec.reason == 'Your departure city' }}">{{ d.rec.reason }}</em>{% endif %}</span>
+   </button>
+   {% if quick_add %}
+   <button type="button" class="quick-add{{ ' added' if added }}" data-quick-add="{{ d.id }}"
+@@ -211,6 +213,15 @@
+       {% endfor %}
+     </div>
+   </div>
++  <div class="field-row">
++    <label class="field-label" for="inp-budget">Budget</label>
++    <div class="budget-field" data-city-wrap="max_budget_pkr">
++      <span class="muted">PKR</span>
++      <input id="inp-budget" type="number" inputmode="numeric" min="5000" step="1000" data-trip-field="max_budget_pkr"
++             value="{{ state.max_budget_pkr or '' }}" placeholder="Optional: max two-way fare"
++             aria-label="Optional budget in PKR, the most you want to spend on two-way travel for your group">
++    </div>
++  </div>
+   <p class="form-error" id="tripError" role="alert"></p>
+ </section>
+ <datalist id="cityList">{% for c in city_list %}<option value="{{ c.name }}">{{ c.country }}</option>{% endfor %}</datalist>
+@@ -225,3 +236,27 @@
+   <a class="btn primary block" href="{{ url_for('results') }}" id="searchBtn" data-needs-network>{{ icon("search") }} Search fares, stays &amp; food</a>
+ </div>
+ {%- endmacro %}
++
++
++{# "Why this order?" panel shown beside the phone on Mega and Minimalist #}
++{% macro why_panel(trending) -%}
++<div class="why-panel" id="whyPanel">
++  <h3>Why this order?</h3>
++  <p class="small" id="whyMode">
++    {% if trending.meta.cold_start %}<b>Cold start</b>: no history yet, so Trend and Context decide (50/50).
++    {% else %}<b>Personalised</b>: Trend 35%, Context 35%, your history 30%.{% endif %}
++  </p>
++  <table class="why-table">
++    <thead><tr><th>#</th><th>Destination</th><th title="Popularity with time decay">T</th><th title="Season, party, From city, budget">C</th><th title="Similarity to your history">U</th><th>Score</th></tr></thead>
++    <tbody id="whyBody">
++    {% for region in ("international", "local") %}
++      <tr class="why-group"><td colspan="6">{{ region|capitalize }}</td></tr>
++      {% for d in trending[region] %}
++      <tr><td>{{ loop.index }}</td><td>{{ d.label }}</td><td>{{ '%.2f'|format(d.rec.trend) }}</td><td>{{ '%.2f'|format(d.rec.context) }}</td><td>{{ '%.2f'|format(d.rec.user) }}</td><td><b>{{ '%.2f'|format(d.rec.score) }}</b></td></tr>
++      {% endfor %}
++    {% endfor %}
++    </tbody>
++  </table>
++  <p class="muted small">T = trend (7-day weighted activity), C = context (season, party, fare from From, budget), U = your saves, clicks and similar travellers.</p>
++</div>
++{%- endmacro %}
+diff --git a/templates/mega.html b/templates/mega.html
+index e73d56a..8c032c0 100644
+--- a/templates/mega.html
++++ b/templates/mega.html
+@@ -35,7 +35,9 @@
+ {% endblock %}
+ 
+ {% block notes %}
++{{ m.why_panel(trending) }}
+ <ul class="notes">
++  <li>Cards are <b>ranked live</b> by the recommender. Change the dates, people or budget, or tap <b>+</b>, and watch them re-order.</li>
+   <li>Tap a <b>landmark card</b> → <i>To</i> is filled, dates and people stay the same, then tap <b>Search</b>.</li>
+   <li>Use <b>Q</b> to pick from the preset city list, the <b>pin</b> to preview on Google Maps.</li>
+   <li>The right column is always visible: Profile, Change Password, Share, <b>[12]</b> Calendar, Invite.</li>
+diff --git a/templates/minimal.html b/templates/minimal.html
+index f705b91..5df01c8 100644
+--- a/templates/minimal.html
++++ b/templates/minimal.html
+@@ -47,8 +47,11 @@
+ {% endblock %}
+ 
+ {% block notes %}
++{{ m.why_panel(trending) }}
+ <ul class="notes">
++  <li>Cards are <b>ranked live</b> by the recommender. Change the dates, people or budget, or tap <b>+</b>, and watch them re-order.</li>
+   <li>Dates default to <b>today → today + 3</b> and people to <b>2 adults + 1 child</b>.</li>
++  <li>The top 3 of each section show first; <b>More</b> reveals the rest in ranked order.</li>
+   <li><b>+</b> on a card adds it to the itinerary at once (it turns into ✓ and the badge goes up).</li>
+   <li><b>More</b> shows the remaining destinations.</li>
+   <li>Tap the <b>profile icon</b>: the sidebar opens and cards 2 and 3 of each row hide, so nothing overlaps.</li>
+diff --git a/views/restaurant_dashboard.py b/views/restaurant_dashboard.py
+index 3235969..6ba2320 100644
+--- a/views/restaurant_dashboard.py
++++ b/views/restaurant_dashboard.py
+@@ -9,6 +9,7 @@ import datetime as dt
+ 
+ from flask import Blueprint, render_template, url_for
+ 
++import recommender
+ import restaurant_service as rs
+ import services
+ from helpers import current_state, fail, needs_network, ok, payload
+@@ -90,6 +91,7 @@ def api_book_table():
+     if not rs.is_open_at(day, time):
+         return fail(f"Ali's Kitchen is open {rs.day_hours_text(day)} on {day['day']}. Pick a time inside those hours.")
+     booking = state.add_booking(name, party, phone, date.isoformat(), time)
++    recommender.log_city(state, state.restaurant_profile["city"], "booking")
+     return ok(message=f"Table for {party} requested for {date.strftime('%a %d %b')}, {rs.ampm(time)}. The restaurant will confirm.",
+               booking=booking)
+ 

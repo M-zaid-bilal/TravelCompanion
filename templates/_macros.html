@@ -158,7 +158,9 @@
   <button type="button" class="dest-main" data-select-dest="{{ d.id }}"
           aria-label="{{ d.label }}, {{ d.landmark }}. Set {{ d.city_info.name }} as destination">
     <span class="dest-art">{{ landmark(d.art) }}</span>
-    <span class="dest-text"><strong>{{ d.label }}</strong><small>{{ d.landmark }}</small></span>
+    <span class="dest-text"><strong>{{ d.label }}</strong><small>{{ d.landmark }}</small>
+      {# Explainability pill from the recommender (why this card is ranked here) #}
+      {% if d.rec %}<em class="dest-reason{{ ' warn' if d.rec.over_budget or d.rec.reason == 'Your departure city' }}">{{ d.rec.reason }}</em>{% endif %}</span>
   </button>
   {% if quick_add %}
   <button type="button" class="quick-add{{ ' added' if added }}" data-quick-add="{{ d.id }}"
@@ -211,6 +213,15 @@
       {% endfor %}
     </div>
   </div>
+  <div class="field-row">
+    <label class="field-label" for="inp-budget">Budget</label>
+    <div class="budget-field" data-city-wrap="max_budget_pkr">
+      <span class="muted">PKR</span>
+      <input id="inp-budget" type="number" inputmode="numeric" min="5000" step="1000" data-trip-field="max_budget_pkr"
+             value="{{ state.max_budget_pkr or '' }}" placeholder="Optional: max two-way fare"
+             aria-label="Optional budget in PKR, the most you want to spend on two-way travel for your group">
+    </div>
+  </div>
   <p class="form-error" id="tripError" role="alert"></p>
 </section>
 <datalist id="cityList">{% for c in city_list %}<option value="{{ c.name }}">{{ c.country }}</option>{% endfor %}</datalist>
@@ -223,5 +234,29 @@
     · {{ state.start_date|nice_date }}–{{ state.end_date|nice_date }} · {{ state.adults }} adult{{ 's' if state.adults != 1 }}{% if state.children_under_10 %} + {{ state.children_under_10 }} child{{ 'ren' if state.children_under_10 != 1 }}{% endif %}
   </p>
   <a class="btn primary block" href="{{ url_for('results') }}" id="searchBtn" data-needs-network>{{ icon("search") }} Search fares, stays &amp; food</a>
+</div>
+{%- endmacro %}
+
+
+{# "Why this order?" panel shown beside the phone on Mega and Minimalist #}
+{% macro why_panel(trending) -%}
+<div class="why-panel" id="whyPanel">
+  <h3>Why this order?</h3>
+  <p class="small" id="whyMode">
+    {% if trending.meta.cold_start %}<b>Cold start</b>: no history yet, so Trend and Context decide (50/50).
+    {% else %}<b>Personalised</b>: Trend 35%, Context 35%, your history 30%.{% endif %}
+  </p>
+  <table class="why-table">
+    <thead><tr><th>#</th><th>Destination</th><th title="Popularity with time decay">T</th><th title="Season, party, From city, budget">C</th><th title="Similarity to your history">U</th><th>Score</th></tr></thead>
+    <tbody id="whyBody">
+    {% for region in ("international", "local") %}
+      <tr class="why-group"><td colspan="6">{{ region|capitalize }}</td></tr>
+      {% for d in trending[region] %}
+      <tr><td>{{ loop.index }}</td><td>{{ d.label }}</td><td>{{ '%.2f'|format(d.rec.trend) }}</td><td>{{ '%.2f'|format(d.rec.context) }}</td><td>{{ '%.2f'|format(d.rec.user) }}</td><td><b>{{ '%.2f'|format(d.rec.score) }}</b></td></tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">T = trend (7-day weighted activity), C = context (season, party, fare from From, budget), U = your saves, clicks and similar travellers.</p>
 </div>
 {%- endmacro %}

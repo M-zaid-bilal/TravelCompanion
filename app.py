@@ -28,6 +28,7 @@ from views.restaurant_dashboard import bp as restaurant_dashboard_bp
 from views.restaurant_menu import bp as restaurant_menu_bp
 from views.hotel_dashboard import bp as hotel_dashboard_bp
 import hotel_service
+import recommender
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("OTC_SECRET", "dev-only-secret-change-me")
@@ -85,10 +86,14 @@ def track_role():
         current_state().active_role = "hotel"
 
 
-def trending_sections(order_key):
+def trending_sections(state):
+    """Trending Destinations cards, ranked by the hybrid recommender (recommender.py)."""
+    ranking = recommender.recommend_for(state)
+    cards = {d["id"]: d for items in TRENDING.values() for d in items}
     out = {}
-    for region, items in TRENDING.items():
-        out[region] = [dict(d, city_info=CITIES[d["city"]]) for d in sorted(items, key=lambda d: d[order_key])]
+    for region in ("international", "local"):
+        out[region] = [dict(cards[r["id"]], city_info=CITIES[cards[r["id"]]["city"]], rec=r) for r in ranking[region]]
+    out["meta"] = {"weights": ranking["weights"], "cold_start": ranking["cold_start"], "month": ranking["month"]}
     return out
 
 
@@ -109,14 +114,14 @@ def index():
 def mega():
     state = current_state()
     state.last_home = "mega"
-    return render_template("mega.html", view="mega", trending=trending_sections("mega_order"))
+    return render_template("mega.html", view="mega", trending=trending_sections(state))
 
 
 @app.route("/minimal")
 def minimal():
     state = current_state()
     state.last_home = "minimal"
-    return render_template("minimal.html", view="minimal", trending=trending_sections("rank"))
+    return render_template("minimal.html", view="minimal", trending=trending_sections(state))
 
 
 @app.route("/results")
@@ -132,8 +137,13 @@ def results():
 
     ctx = {"view": "results", "tab": tab, "sort": sort, "stay_type": stay_type, "cuisine": cuisine,
            "min_rating": min_rating, "max_price": max_price, "ceiling": ceiling,
-           "sorts": services.STAY_SORTS, "trending": trending_sections("rank")}
+           "sorts": services.STAY_SORTS, "trending": trending_sections(state)}
     if state.to_city and not state.offline_mode:
+        # Recommender signal: count a search once per destination + start date
+        search_key = f"{state.to_city}:{state.start_date}"
+        if state.last_search_key != search_key:
+            state.last_search_key = search_key
+            recommender.log_city(state, state.to_city, "search")
         # Partner listings managed on the owner side (live rate, rooms left, offers, promotions)
         hotel_live = hotel_service.customer_summary(state) if state.to_city == state.hotel_profile["city"] else None
         overrides = {state.hotel_profile["id"]: hotel_live["rate"]} if hotel_live else None
@@ -215,6 +225,19 @@ def api_trip():
         "to_city": state.to_city, "adults": state.adults, "children_under_10": state.children_under_10,
     }
     incoming = payload()
+    if "max_budget_pkr" in incoming:
+        # Optional budget: blank clears it, otherwise PKR 5,000 - 10,000,000
+        raw = str(incoming["max_budget_pkr"]).replace(",", "").strip()
+        if not raw:
+            state.max_budget_pkr = None
+        else:
+            try:
+                budget = int(float(raw))
+            except ValueError:
+                return fail("Budget must be a number in PKR.", errors={"max_budget_pkr": "Budget must be a number."})
+            if not 5000 <= budget <= 10_000_000:
+                return fail("Budget must be between PKR 5,000 and PKR 10,000,000.", errors={"max_budget_pkr": "Out of range"})
+            state.max_budget_pkr = budget
     for key in data:
         if key in incoming:
             data[key] = int(incoming[key]) if key in ("adults", "children_under_10") else incoming[key]
@@ -226,7 +249,7 @@ def api_trip():
         return fail(next(iter(errors.values())), errors=errors)
     for key, value in data.items():
         setattr(state, key, value)
-    return ok(trip=data, nights=state.nights(),
+    return ok(trip=dict(data, max_budget_pkr=state.max_budget_pkr), nights=state.nights(),
               summary=trip_summary(state))
 
 
@@ -247,8 +270,15 @@ def api_select_destination():
     if dest["city"] == state.from_city:
         return fail(f"You are already travelling from {CITIES[dest['city']]['name']}. Change From first.")
     state.to_city = dest["city"]
+    recommender.log_interaction(state, dest["id"], "view")
     return ok(to_city=dest["city"], to_name=CITIES[dest["city"]]["name"], summary=trip_summary(state),
               results_url=url_for("results"))
+
+
+@app.get("/api/recommendations")
+def api_recommendations():
+    """Ranked Trending Destinations for this user and trip (used to re-rank the cards live)."""
+    return jsonify(recommender.recommend_for(current_state()))
 
 
 @app.get("/api/cities")
@@ -274,6 +304,7 @@ def api_quick_add():
     block, error = state.quick_add(payload().get("id"))
     if error:
         return fail(error, already=True, count=state.item_count())
+    recommender.log_interaction(state, payload().get("id"), "add")
     return ok(message=f"{block['title']} added for {services.nice_date(block['start'])}–{services.nice_date(block['end'])}",
               count=state.item_count())
 
@@ -317,6 +348,9 @@ def api_itinerary_add():
         return fail("Unknown item type")
     if error:
         return fail(error, count=state.item_count())
+    # Recommender signal: pre-booking counts as a booking, everything else as an add
+    action = "booking" if kind == "stay" and data.get("prebook") else "add"
+    recommender.log_city(state, block["city"] if kind != "fare" else state.to_city, action)
     return ok(message=msg, count=state.item_count())
 
 

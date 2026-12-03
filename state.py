@@ -130,6 +130,9 @@ class TripState:
     to_city: str = ""
     adults: int = 2
     children_under_10: int = 1
+    max_budget_pkr: int = None          # optional budget (two-way fare for the whole party)
+    rec_history: list = field(default_factory=list)   # (destination_id, action) for the recommender
+    last_search_key: str = ""
     saved_itinerary: dict = field(default_factory=seed_itinerary)
     accessibility_mode: bool = False
     speak_aloud: bool = False

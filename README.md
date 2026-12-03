@@ -43,7 +43,7 @@ python app.py
 Open **http://127.0.0.1:5000**. It opens the side you used last (Minimalist view the first time).
 To use a different port: `PORT=8000 python app.py` (macOS/Linux) or `set PORT=8000 && python app.py` (Windows).
 
-Only Flask is required. Mermaid is bundled in `static/vendor/` so the flow diagrams work without internet. The Google Maps preview and calendar links need internet, because they open the real Google services.
+Flask and numpy are required (numpy powers the recommender). Mermaid is bundled in `static/vendor/` so the flow diagrams work without internet. The Google Maps preview and calendar links need internet, because they open the real Google services.
 
 Prototype password for **Change Password**: `travel123`.
 
@@ -57,6 +57,7 @@ travel_companion/
 ├── services.py         Fare estimator, stay/dining/sight filters, validation, Google Calendar + .ics
 ├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
 ├── hotel_service.py    Daily rates, occupancy, room availability, traveller summary
+├── recommender.py      Hybrid recommender for the Trending Destinations cards (numpy)
 ├── mock_data.py        Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
 ├── views/
 │   ├── restaurant_dashboard.py  Clean Restaurant Dashboard + hours, bookings, promote, Book table
@@ -110,7 +111,7 @@ Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripSt
 | FR9 Authentication / guest | Profile, sign out to guest, Change Password |
 | FR10 Dining discovery | Results → Dining |
 | NFR4 Offline | Offline view badges (localStorage cache) + *Simulate offline* |
-| NFR6 Landmark visuals | Hand-drawn SVG landmark cards |
+| NFR6 Landmark visuals | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill |
 | NFR8 Extensibility | Add a city to `mock_data.py` and it appears everywhere |
 | Restaurant: show/update timings | Op Hours Edit (day by day or ranges) |
 | Restaurant: share/update menu | Inline prices, per-item and menu-level Change Price, availability, More |
@@ -119,6 +120,16 @@ Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripSt
 | Hotel: notifications for new bookings | Bell + Incoming Booking Alerts (accept / decline / view) |
 
 Out of scope by design: Admin screens, real payments, real accounts.
+
+## Trending Destinations recommender
+
+The landmark cards on both home views are ranked by `recommender.py`:
+S = w1·Trend + w2·ContextMatch + w3·UserSim.
+
+- **Trend:** platform-wide views, searches, adds and bookings with exponential time decay. Seeded with 45 days of synthetic activity so it works on the first visit (cold start).
+- **ContextMatch:** season of the start date, party (children under 10), two-way fare from the From city, and the new optional **Budget** field.
+- **UserSim:** cosine similarity between destination feature vectors and your itinerary + clicks, blended with item-to-item collaborative filtering.
+- Weights are 0.5 / 0.5 / 0 with no history and 0.35 / 0.35 / 0.30 once you have some. Each card shows a short reason, and the panel beside the phone shows the full score breakdown. See section 11 of `INTERACTIONS.md`.
 
 ## Assumptions made for the owner sketches
 

@@ -178,10 +178,10 @@
   function showTripError(message, field) {
     const err = $("#tripError");
     if (err) err.textContent = message || "";
-    $$(".city-field, .date-field").forEach((f) => f.classList.remove("invalid"));
+    $$(".city-field, .date-field, .budget-field").forEach((f) => f.classList.remove("invalid"));
     if (field) {
       const input = $(`[data-trip-field="${field}"], [data-city-field="${field}"]`);
-      if (input) (input.closest(".city-field, .date-field") || input).classList.add("invalid");
+      if (input) (input.closest(".city-field, .date-field, .budget-field") || input).classList.add("invalid");
     }
   }
 
@@ -215,14 +215,78 @@
     const cta = $("#searchCta");
     if (cta) cta.classList.toggle("ready", Boolean(t.to_city));
     $$(".dest-card").forEach((c) => c.classList.toggle("is-selected", c.dataset.city === t.to_city));
+    rerank();
     return res;
+  }
+
+  /* ------------------------------------------------------------------------
+     Recommender: re-rank the Trending Destinations cards in place
+     ------------------------------------------------------------------------ */
+  async function rerank() {
+    if (!$(".dest-grid")) return;
+    let data;
+    try {
+      data = await fetch("/api/recommendations").then((r) => r.json());
+    } catch (err) {
+      return;
+    }
+    let moved = false;
+    ["international", "local"].forEach((region) => {
+      const grid = $(`.dest-grid[data-region="${region}"]`);
+      if (!grid) return;
+      const before = $$(".dest-card", grid).map((c) => c.dataset.dest).join(",");
+      data[region].forEach((rec, i) => {
+        const card = grid.querySelector(`.dest-card[data-dest="${rec.id}"]`);
+        if (!card) return;
+        grid.append(card);
+        // Minimalist view: only the top 3 are visible until "More" is tapped
+        if (grid.classList.contains("min-grid")) card.classList.toggle("extra", i >= 3);
+        const pill = card.querySelector(".dest-reason");
+        if (pill) {
+          pill.textContent = rec.reason;
+          pill.classList.toggle("warn", rec.over_budget || rec.reason === "Your departure city");
+        }
+      });
+      if ($$(".dest-card", grid).map((c) => c.dataset.dest).join(",") !== before) {
+        moved = true;
+        grid.classList.remove("reranked");
+        void grid.offsetWidth;
+        grid.classList.add("reranked");
+      }
+    });
+    renderWhy(data);
+    if (moved) announce("Trending destinations re-ranked for your trip");
+  }
+
+  function renderWhy(data) {
+    const body = $("#whyBody");
+    if (!body) return;
+    const f = (n) => Number(n).toFixed(2);
+    body.innerHTML = "";
+    ["international", "local"].forEach((region) => {
+      const head = document.createElement("tr");
+      head.className = "why-group";
+      head.innerHTML = `<td colspan="6">${region[0].toUpperCase() + region.slice(1)}</td>`;
+      body.append(head);
+      data[region].forEach((r, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${i + 1}</td><td></td><td>${f(r.trend)}</td><td>${f(r.context)}</td><td>${f(r.user)}</td><td><b>${f(r.score)}</b></td>`;
+        tr.children[1].textContent = r.label;
+        body.append(tr);
+      });
+    });
+    $("#whyMode").innerHTML = data.cold_start
+      ? "<b>Cold start</b>: no history yet, so Trend and Context decide (50/50)."
+      : "<b>Personalised</b>: Trend 35%, Context 35%, your history 30%.";
   }
 
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (el.matches("[data-trip-field]")) {
       const key = el.dataset.tripField;
-      updateTrip({ [key]: el.type === "number" ? Number(el.value) : el.value });
+      // The budget may be left blank (no limit), so it is sent as typed
+      const value = key === "max_budget_pkr" ? el.value : el.type === "number" ? Number(el.value) : el.value;
+      updateTrip({ [key]: value });
     } else if (el.matches("[data-city-field]")) {
       const key = el.dataset.cityField;
       if (!el.value.trim()) {
@@ -388,6 +452,7 @@
     btn.setAttribute("aria-label", btn.getAttribute("aria-label").replace("Add to itinerary", "Already in itinerary"));
     setBadge(res.count);
     toast(res.message, { link: OTC.itineraryUrl });
+    rerank();
   }
 
   /* ------------------------------------------------------------------------

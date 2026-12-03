@@ -9,6 +9,7 @@ import datetime as dt
 
 from flask import Blueprint, render_template, url_for
 
+import recommender
 import restaurant_service as rs
 import services
 from helpers import current_state, fail, needs_network, ok, payload
@@ -90,6 +91,7 @@ def api_book_table():
     if not rs.is_open_at(day, time):
         return fail(f"Ali's Kitchen is open {rs.day_hours_text(day)} on {day['day']}. Pick a time inside those hours.")
     booking = state.add_booking(name, party, phone, date.isoformat(), time)
+    recommender.log_city(state, state.restaurant_profile["city"], "booking")
     return ok(message=f"Table for {party} requested for {date.strftime('%a %d %b')}, {rs.ampm(time)}. The restaurant will confirm.",
               booking=booking)
 

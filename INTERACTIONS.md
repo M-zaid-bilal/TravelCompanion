@@ -145,6 +145,28 @@ State keys: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_
 | 10.3 | Search → Stays in Islamabad | Margalla View Hotel shows *Live rate* (Daily Rates for the trip's start date) and Standard rooms left for the trip dates (*Sold out* disables Pre-book). |
 | 10.4 | **Pre-book** Margalla View Hotel | A free Standard room is assigned; a *Pending* alert appears in Incoming Booking Alerts (room *Held* if the stay starts today) and the bell count goes up. |
 
+## 11. Trending Destinations recommender (Mega + Minimalist)
+
+The landmark cards are no longer in a fixed order. `recommender.py` ranks them with a hybrid score:
+**S(u, d, c) = w1·Trend(d, t) + w2·ContextMatch(d, c) + w3·UserSim(u, d)**.
+
+| Signal | What it uses | Notes |
+|--------|--------------|-------|
+| Trend | Views, searches, itinerary adds and bookings across all users, with exponential time decay (0.08 per day, half-life ≈ 9 days), compressed with log1p and scaled to 0–1 | Platform-wide log, seeded with 45 days of synthetic activity that follows the current season |
+| ContextMatch | 40% season of the start date, 30% party (family score if children under 10, otherwise adult-leaning), 15% budget, 15% two-way fare from the From city | Over-budget destinations score 0.4 on budget; your own From city is scaled down ×0.3 |
+| UserSim | 60% cosine similarity between the destination vector (tags, family score, international flag, daily cost) and your history; 40% item-to-item collaborative filtering from past itineraries | History = cities in your itinerary (+2) and your clicks (view 1, search 1, add 3, booking 5) |
+
+Weights: **cold start** (no history) 0.50 / 0.50 / 0; **with history** 0.35 / 0.35 / 0.30.
+
+| # | Control | User action | System response / state change | Req. |
+|---|---------|-------------|--------------------------------|------|
+| 11.1 | Trending cards | Open Mega or Minimalist | Cards are shown in ranked order per section. Minimalist shows the top 3 and **More** reveals the rest in ranked order; Mega shows all. | NFR6, NFR8 |
+| 11.2 | Reason pill under each landmark | View | One honest reason: *Your departure city*, *Above your budget*, *In your plans*, *Matches your trip style*, *Often paired with …*, *Peak season pick*, *Top-rated for families*, *Trending this week*, *Off-peak, fewer crowds* or *Easy reach from …*. | Explainability |
+| 11.3 | Dates / people / From | Change | `/api/recommendations` is called and the cards re-order in place with a short animation; pills update. | FR6, FR7 |
+| 11.4 | **Budget** (new, optional) | Type a PKR amount or clear it | Saved as `max_budget_pkr` (PKR 5,000 – 10,000,000, blank = no limit). Destinations whose cheapest two-way fare for the party is above it drop and show *Above your budget*. | PRD assumption 7 |
+| 11.5 | **+** quick-add / card tap / search / pre-book | Tap | Logged as add / view / search / booking for both Trend (everyone) and UserSim (you). The first + switches from cold start to personalised. | — |
+| 11.6 | "Why this order?" panel (beside the phone) | View | Rank, T, C, U and final score for every card, and whether you are in cold start. | — |
+
 ---
 
 ## Flow diagrams
@@ -339,4 +361,25 @@ stateDiagram-v2
     Available --> Booked: walk-in
     Booked --> Available: check out guest
     BookedOnline --> Available: check out guest
+```
+
+### Recommender pipeline
+How a trip context and the event logs become the ranked Trending Destinations cards.
+
+```mermaid
+flowchart TD
+    Inputs["Trip inputs<br/>dates · From · adults · children · budget"] --> Ctx["ContextMatch<br/>season 40% · party 30%<br/>budget 15% · fare from From 15%"]
+    Events[("Platform event log<br/>view · search · add · booking")] --> Trend["Trend<br/>time-decayed activity, log1p, 0–1"]
+    History["Your itinerary cities + your clicks"] --> Cold{"Any history?"}
+    Cold -->|no: cold start| W1["Weights 0.50 · 0.50 · 0"]
+    Cold -->|yes| User["UserSim<br/>60% cosine on feature vectors<br/>40% item-to-item CF"]
+    User --> W2["Weights 0.35 · 0.35 · 0.30"]
+    Trend --> Score["S = w1·Trend + w2·Context + w3·UserSim"]
+    Ctx --> Score
+    W1 --> Score
+    W2 --> Score
+    Score --> Rank["Rank per section<br/>International · Local"]
+    Rank --> Cards["Cards re-ordered + reason pills<br/>Minimalist: top 3 + More"]
+    Cards -->|tap, +, search, pre-book| Events
+    Cards -->|tap, +| History
 ```
