@@ -99,21 +99,16 @@
   </div>
   {% endblock %}
 
-  <script>
-    window.OTC = {
-      view: {{ view|tojson }},
-      offline: {{ state.offline_mode|tojson }},
-      guest: {{ state.guest|tojson }},
-      a11y: {{ state.accessibility_mode|tojson }},
-      speak: {{ state.speak_aloud|tojson }},
-      cities: {{ city_list|tojson }},
-      selectedDate: {{ state.selected_date|tojson }},
-      resultsUrl: {{ url_for('results')|tojson }},
-      itineraryUrl: {{ url_for('itinerary')|tojson }}
-    };
-  </script>
+  {# Page data for the scripts. Kept in an attribute (single quotes: tojson escapes them)
+     so no script tag contains template code. #}
+  <div hidden id="otc-data" data-json='{{ {
+      "view": view, "offline": state.offline_mode, "guest": state.guest, "a11y": state.accessibility_mode,
+      "speak": state.speak_aloud, "cities": city_list, "selectedDate": state.selected_date,
+      "resultsUrl": url_for("results"), "itineraryUrl": url_for("itinerary")}|tojson }}'></div>
+  <script>window.OTC = JSON.parse(document.getElementById("otc-data").dataset.json);</script>
   {% block page_data %}{% endblock %}
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/reviews.js') }}"></script>
   {% block page_scripts %}{% endblock %}
 </body>
 </html>

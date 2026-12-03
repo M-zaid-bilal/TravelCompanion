@@ -12,7 +12,8 @@
 {% endblock %}
 
 {% block page_data %}
-<script>window.OTC.itinerary = {{ itinerary_json|safe }}; window.OTC.readonly = true;</script>
+<div hidden id="otc-itinerary" data-json='{{ {"itinerary": saved_itinerary, "readonly": true}|tojson }}'></div>
+<script>Object.assign(window.OTC, JSON.parse(document.getElementById("otc-itinerary").dataset.json));</script>
 {% endblock %}
 
 {% block notes %}

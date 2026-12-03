@@ -44,13 +44,12 @@
 <section class="owner-card" aria-labelledby="ttlOcc">
   <div class="oc-head"><h2 id="ttlOcc">Real-Time Occupancy</h2>
     <a class="linkish" href="{{ url_for('hotel_dashboard.dashboard', tab='rooms') }}">overview ›</a></div>
-  <div class="occ-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ occ.percent }}" aria-label="Occupancy">
-    <span style="width: {{ occ.percent }}%"></span></div>
+  <progress class="occ-bar" value="{{ occ.percent }}" max="100" aria-label="Occupancy">{{ occ.percent }}%</progress>
   <p class="occ-text"><b>{{ occ.percent }}%</b> ({{ occ.occupied }} of {{ occ.total }} rooms)
     <small class="muted"> · {{ occ.available }} free{% if occ.closed %} · {{ occ.closed }} closed{% endif %}</small></p>
   <div class="occ-types">
     {% for t in by_type %}
-    <div><small>{{ t.name }}</small><div class="occ-bar thin"><span style="width: {{ t.percent }}%"></span></div><small class="muted">{{ t.occupied }}/{{ t.total }}</small></div>
+    <div><small>{{ t.name }}</small><progress class="occ-bar thin" value="{{ t.percent }}" max="100" aria-label="{{ t.name }} occupancy">{{ t.percent }}%</progress><small class="muted">{{ t.occupied }}/{{ t.total }}</small></div>
     {% endfor %}
   </div>
 </section>
@@ -80,9 +79,9 @@
 <section class="owner-card" aria-labelledby="ttlRates">
   <form data-hotel-form="rates" class="rates-form">
     <div class="oc-head"><h2 id="ttlRates">Daily Rates Controls</h2>
-      <select name="date" data-rate-date aria-label="Date for these rates">
-        {% for d in rate_dates %}<option value="{{ d.value }}" {{ 'selected' if d.value == rate_date }}>{{ d.label }}</option>{% endfor %}
-      </select></div>
+      <input type="date" name="date" data-rate-date value="{{ rate_date }}" min="{{ rate_min }}" max="{{ rate_max }}"
+             aria-label="Date for these rates" required></div>
+    <p class="muted small">Set rates for any day up to {{ window_end.strftime('%d %b %Y') }} ({{ window_months }} months ahead).</p>
     {% for r in rates %}
     <div class="rate-row{{ ' override' if r.override }}">
       <span class="rate-name">{{ r.name }}{% if r.override %}<small class="tag hot">custom</small>{% endif %}</span>
@@ -107,6 +106,13 @@
   <div class="room-grid">{% for r in rooms[:6] %}{{ room_card(r) }}{% endfor %}</div>
 </section>
 
+{# ---------------- Guest Reviews (reviews.py): read, filter and reply ---------------- #}
+<section class="owner-card" id="reviews" aria-labelledby="ttlReviewsOwner">
+  <div class="oc-head"><h2 id="ttlReviewsOwner">Guest Reviews</h2>
+    <small class="muted">{{ '%.1f'|format(rv.rating) }}★ · {{ "{:,}".format(rv.count) }}</small></div>
+  {% include "_reviews.html" %}
+</section>
+
 {% elif tab == "rooms" %}
 <section class="owner-card">
   <div class="oc-head"><h2>All rooms</h2><small class="muted">{{ occ.occupied }}/{{ occ.total }} occupied</small></div>
@@ -122,7 +128,12 @@
 
 {% else %}
 <section class="owner-card">
-  <div class="oc-head"><h2>Next 14 days</h2><small class="muted">Tap a day to set its rates</small></div>
+  <div class="oc-head cal-month-nav">
+    {% if cal_prev %}<a class="icon-btn" href="{{ url_for('hotel_dashboard.dashboard', tab='calendar', month=cal_prev) }}" aria-label="Previous month">{{ m.icon("left") }}</a>{% else %}<span class="icon-btn" aria-hidden="true"></span>{% endif %}
+    <h2 class="grow">{{ cal_month.strftime('%B %Y') }}</h2>
+    {% if cal_next %}<a class="icon-btn" href="{{ url_for('hotel_dashboard.dashboard', tab='calendar', month=cal_next) }}" aria-label="Next month">{{ m.icon("right") }}</a>{% else %}<span class="icon-btn" aria-hidden="true"></span>{% endif %}
+  </div>
+  <p class="muted small">Bookable up to {{ window_end.strftime('%d %b %Y') }} ({{ window_months }} months ahead). Tap a day to set its rates.</p>
   <ol class="cal-days">
     {% for d in calendar %}
     <li>
@@ -188,13 +199,8 @@
   <button type="button" class="btn primary block" data-hotel-preview>{{ m.icon("eye") }} Preview as traveller</button>
 </section>
 
-<script>
-  window.OTC_HOTEL = {
-    bookings: {{ bookings|tojson }},
-    rooms: {{ rooms|tojson }},
-    rateDate: {{ rate_date|tojson }}
-  };
-</script>
+{# Read by static/js/hotel.js #}
+<div hidden id="hotel-data" data-json='{{ {"bookings": bookings, "rooms": rooms, "rateDate": rate_date}|tojson }}'></div>
 {% endblock %}
 
 {% block page_scripts %}<script src="{{ url_for('static', filename='js/hotel.js') }}"></script>{% endblock %}
@@ -204,7 +210,8 @@
   <li>The bell and <b>view all</b> show every booking. ✓ accepts, ✕ declines, <b>View</b> shows the full booking.</li>
   <li><b>Daily Rates Controls</b>: pick a date, use −/+ (PKR 500) or type a rate, then <b>Apply Rates</b>. <b>Reset</b> goes back to base rates.</li>
   <li><b>Room Status</b>: switch a free room ON/OFF (open for sale / closed). Tap a room for check-out, walk-in or maintenance.</li>
-  <li><b>Rooms</b> lists all 24 rooms with filters; <b>Calendar</b> shows the next 14 days of arrivals and rates.</li>
+  <li><b>Rooms</b> lists all 24 rooms with filters; <b>Calendar</b> shows arrivals and rates month by month for the next 6 months (use the arrows by the month name).</li>
   <li>Use <b>Preview as traveller</b> (profile icon) to see the live rate, then <b>Pre-book</b> it: a new alert appears here.</li>
+  <li><b>Guest Reviews</b> (bottom of Dashboard): filter by stars or trip type and <b>Reply</b>. Reviews travellers write on Margalla View Hotel in Search → Stays show up here.</li>
 </ul>
 {% endblock %}

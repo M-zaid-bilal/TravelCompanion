@@ -153,64 +153,64 @@ STAYS = {
 # ---------------------------------------------------------------------------
 # Dining discovery (FR10). price_for_two in PKR, km = distance from city centre.
 # ---------------------------------------------------------------------------
-def _dine(did, name, cuisine, price_for_two, rating, km, timings, must_try):
+def _dine(did, name, cuisine, price_for_two, rating, km, timings, must_try, reviews):
     return {"id": did, "name": name, "cuisine": cuisine, "price_for_two": price_for_two,
-            "rating": rating, "km": km, "timings": timings, "must_try": must_try}
+            "rating": rating, "km": km, "timings": timings, "must_try": must_try, "reviews": reviews}
 
 DINING = {
     "islamabad": [
-        _dine("isb-monal", "Monal Restaurant", "Pakistani", 7000, 4.5, 9.0, "12pm - 12am", "Mutton karahi"),
-        _dine("isb-kabul", "Kabul Restaurant", "Afghan", 3000, 4.4, 2.1, "12pm - 11pm", "Kabuli pulao"),
-        _dine("isb-burning", "Burning Brownie", "Cafe", 2500, 4.3, 3.0, "9am - 11pm", "Brownie shake"),
+        _dine("isb-monal", "Monal Restaurant", "Pakistani", 7000, 4.5, 9.0, "12pm - 12am", "Mutton karahi", 600),
+        _dine("isb-kabul", "Kabul Restaurant", "Afghan", 3000, 4.4, 2.1, "12pm - 11pm", "Kabuli pulao", 445),
+        _dine("isb-burning", "Burning Brownie", "Cafe", 2500, 4.3, 3.0, "9am - 11pm", "Brownie shake", 928),
     ],
     "lahore": [
-        _dine("lhr-andaaz", "Andaaz Restaurant", "Pakistani", 8000, 4.6, 1.2, "1pm - 1am", "Badshahi view dinner"),
-        _dine("lhr-butt", "Butt Karahi", "Pakistani", 3500, 4.5, 3.4, "12pm - 2am", "Chicken karahi"),
-        _dine("lhr-cuckoo", "Cuckoo's Den", "Pakistani", 6000, 4.3, 1.0, "12pm - 12am", "Rooftop BBQ"),
+        _dine("lhr-andaaz", "Andaaz Restaurant", "Pakistani", 8000, 4.6, 1.2, "1pm - 1am", "Badshahi view dinner", 449),
+        _dine("lhr-butt", "Butt Karahi", "Pakistani", 3500, 4.5, 3.4, "12pm - 2am", "Chicken karahi", 1267),
+        _dine("lhr-cuckoo", "Cuckoo's Den", "Pakistani", 6000, 4.3, 1.0, "12pm - 12am", "Rooftop BBQ", 206),
     ],
     "karachi": [
         # Ali's Kitchen is the restaurant managed on the Restaurant Owner side.
         # Its live menu prices, promotions and offers come from TripState.
-        _dine("khi-alis", "Ali's Kitchen", "Pakistani & Chinese", 1600, 4.4, 3.2, "Hours vary by day", "Chicken Biryani"),
-        _dine("khi-kolachi", "Kolachi", "Seafood", 8000, 4.6, 7.5, "12pm - 1am", "Grilled prawns"),
-        _dine("khi-burns", "Burns Road Food Street", "Street food", 1500, 4.4, 2.0, "6pm - 3am", "Nihari"),
-        _dine("khi-xanders", "Xander's", "Cafe", 4000, 4.3, 5.1, "9am - 12am", "Eggs Benedict"),
+        _dine("khi-alis", "Ali's Kitchen", "Pakistani & Chinese", 1600, 4.4, 3.2, "Hours vary by day", "Chicken Biryani", 48),
+        _dine("khi-kolachi", "Kolachi", "Seafood", 8000, 4.6, 7.5, "12pm - 1am", "Grilled prawns", 208),
+        _dine("khi-burns", "Burns Road Food Street", "Street food", 1500, 4.4, 2.0, "6pm - 3am", "Nihari", 1629),
+        _dine("khi-xanders", "Xander's", "Cafe", 4000, 4.3, 5.1, "9am - 12am", "Eggs Benedict", 182),
     ],
     "peshawar": [
-        _dine("pew-charsi", "Charsi Tikka", "Pakistani", 2500, 4.6, 1.5, "1pm - 12am", "Namkeen tikka"),
-        _dine("pew-namakmandi", "Namak Mandi Karahi", "Pakistani", 3000, 4.5, 1.8, "12pm - 1am", "Lamb karahi"),
+        _dine("pew-charsi", "Charsi Tikka", "Pakistani", 2500, 4.6, 1.5, "1pm - 12am", "Namkeen tikka", 1174),
+        _dine("pew-namakmandi", "Namak Mandi Karahi", "Pakistani", 3000, 4.5, 1.8, "12pm - 1am", "Lamb karahi", 146),
     ],
     "swat": [
-        _dine("swt-trout", "Madyan Trout House", "Pakistani", 3500, 4.4, 4.0, "11am - 10pm", "Fried trout"),
-        _dine("swt-swatchef", "Swat Chef", "Pakistani", 2500, 4.2, 1.2, "12pm - 11pm", "Chapli kebab"),
+        _dine("swt-trout", "Madyan Trout House", "Pakistani", 3500, 4.4, 4.0, "11am - 10pm", "Fried trout", 943),
+        _dine("swt-swatchef", "Swat Chef", "Pakistani", 2500, 4.2, 1.2, "12pm - 11pm", "Chapli kebab", 495),
     ],
     "gilgit": [
-        _dine("glt-madinah", "Madina Hotel Cafe", "Pakistani", 2000, 4.3, 1.0, "8am - 10pm", "Chapshoro"),
-        _dine("glt-cafe", "Cafe de Hunza (Gilgit)", "Cafe", 2200, 4.5, 1.4, "9am - 10pm", "Walnut cake"),
+        _dine("glt-madinah", "Madina Hotel Cafe", "Pakistani", 2000, 4.3, 1.0, "8am - 10pm", "Chapshoro", 1787),
+        _dine("glt-cafe", "Cafe de Hunza (Gilgit)", "Cafe", 2200, 4.5, 1.4, "9am - 10pm", "Walnut cake", 431),
     ],
     "naran": [
-        _dine("nrn-riverside", "Riverside Trout BBQ", "Pakistani", 3000, 4.2, 0.3, "12pm - 11pm", "Trout BBQ"),
-        _dine("nrn-dhaba", "Naran Bazaar Dhaba", "Street food", 1200, 4.0, 0.2, "7am - 11pm", "Paratha & chai"),
+        _dine("nrn-riverside", "Riverside Trout BBQ", "Pakistani", 3000, 4.2, 0.3, "12pm - 11pm", "Trout BBQ", 1363),
+        _dine("nrn-dhaba", "Naran Bazaar Dhaba", "Street food", 1200, 4.0, 0.2, "7am - 11pm", "Paratha & chai", 677),
     ],
     "dubai": [
-        _dine("dxb-ravi", "Ravi Restaurant", "Pakistani", 6000, 4.4, 4.0, "5am - 3am", "Daal & naan"),
-        _dine("dxb-atmos", "At.mosphere (Burj Khalifa)", "Fine dining", 90000, 4.6, 0.0, "12pm - 1am", "Tasting menu"),
+        _dine("dxb-ravi", "Ravi Restaurant", "Pakistani", 6000, 4.4, 4.0, "5am - 3am", "Daal & naan", 1282),
+        _dine("dxb-atmos", "At.mosphere (Burj Khalifa)", "Fine dining", 90000, 4.6, 0.0, "12pm - 1am", "Tasting menu", 600),
     ],
     "beijing": [
-        _dine("pek-dadong", "Da Dong Roast Duck", "Chinese", 22000, 4.6, 2.5, "11am - 10pm", "Peking duck"),
-        _dine("pek-halal", "Niujie Halal Snacks", "Halal Chinese", 5000, 4.4, 3.2, "7am - 9pm", "Lamb skewers"),
+        _dine("pek-dadong", "Da Dong Roast Duck", "Chinese", 22000, 4.6, 2.5, "11am - 10pm", "Peking duck", 1501),
+        _dine("pek-halal", "Niujie Halal Snacks", "Halal Chinese", 5000, 4.4, 3.2, "7am - 9pm", "Lamb skewers", 1700),
     ],
     "makkah": [
-        _dine("mkh-albaik", "AlBaik", "Fast food", 4000, 4.6, 0.4, "Open 24 hours", "Broast chicken"),
-        _dine("mkh-tazaj", "Tazaj", "Arabian", 6500, 4.3, 1.1, "11am - 2am", "Chicken mandi"),
+        _dine("mkh-albaik", "AlBaik", "Fast food", 4000, 4.6, 0.4, "Open 24 hours", "Broast chicken", 699),
+        _dine("mkh-tazaj", "Tazaj", "Arabian", 6500, 4.3, 1.1, "11am - 2am", "Chicken mandi", 223),
     ],
     "tokyo": [
-        _dine("tyo-ichiran", "Ichiran Shibuya", "Japanese", 9000, 4.4, 1.0, "Open 24 hours", "Tonkotsu ramen"),
-        _dine("tyo-halal", "Halal Wagyu Yakiniku Panga", "Halal Japanese", 30000, 4.5, 2.2, "11am - 10pm", "Wagyu yakiniku"),
+        _dine("tyo-ichiran", "Ichiran Shibuya", "Japanese", 9000, 4.4, 1.0, "Open 24 hours", "Tonkotsu ramen", 631),
+        _dine("tyo-halal", "Halal Wagyu Yakiniku Panga", "Halal Japanese", 30000, 4.5, 2.2, "11am - 10pm", "Wagyu yakiniku", 1499),
     ],
     "new-york": [
-        _dine("nyc-halalguys", "The Halal Guys", "Street food", 7000, 4.4, 1.0, "10am - 4am", "Chicken over rice"),
-        _dine("nyc-katz", "Katz's Delicatessen", "American", 15000, 4.5, 4.0, "8am - 10:45pm", "Pastrami sandwich"),
+        _dine("nyc-halalguys", "The Halal Guys", "Street food", 7000, 4.4, 1.0, "10am - 4am", "Chicken over rice", 1556),
+        _dine("nyc-katz", "Katz's Delicatessen", "American", 15000, 4.5, 4.0, "8am - 10:45pm", "Pastrami sandwich", 621),
     ],
 }
 
@@ -477,3 +477,139 @@ PAST_ITINERARIES = [
     ["islamabad", "gilgit"], ["karachi", "dubai"], ["china", "dubai"], ["swat", "islamabad", "lahore"],
     ["naran", "swat", "gilgit"], ["lahore", "dubai"], ["japan", "usa"],
 ]
+
+
+# ===========================================================================
+# Coordinates for stays and sightseeing spots (FR4 "nearest tourist spot").
+# Approximate real locations, so a traveller can pick ANY tourist spot in the
+# city and every stay is measured against it. Restaurants are not needed here.
+# ===========================================================================
+STAY_COORDS = {
+    "isb-margalla": (33.7215, 73.0560), "isb-serena": (33.7186, 73.1005), "isb-marriott": (33.7268, 73.0923),
+    "isb-hotelone": (33.7106, 73.0610), "isb-camp": (33.7465, 73.0705),
+    "lhr-serena": (31.5560, 74.3420), "lhr-pc": (31.5528, 74.3366), "lhr-avari": (31.5565, 74.3310),
+    "lhr-backpackers": (31.5800, 74.3150),
+    "khi-movenpick": (24.8487, 67.0283), "khi-pc": (24.8452, 67.0262), "khi-beach": (24.8481, 66.9925),
+    "khi-gh": (24.8138, 67.0300),
+    "pew-pc": (34.0070, 71.5370), "pew-shelton": (34.0010, 71.5450), "pew-gh": (33.9950, 71.4400),
+    "swt-serena": (34.7480, 72.3570), "swt-malamjabba": (34.7990, 72.5720), "swt-rockcity": (34.7680, 72.3700),
+    "swt-kalamcamp": (35.4860, 72.5800),
+    "glt-serena": (35.9180, 74.3400), "glt-riveria": (35.9190, 74.3080), "glt-camp": (36.2140, 74.5100),
+    "nrn-arcadian": (34.9040, 73.6470), "nrn-ptdc": (34.9090, 73.6520), "nrn-camp": (34.8780, 73.6940),
+    "dxb-atlantis": (25.1304, 55.1171), "dxb-rove": (25.1900, 55.2770), "dxb-premier": (25.2210, 55.3330),
+    "pek-commune": (40.3560, 116.0080), "pek-novotel": (39.9130, 116.4120), "pek-hostel": (39.9300, 116.4000),
+    "mkh-swiss": (21.4215, 39.8255), "mkh-hilton": (21.4205, 39.8265), "mkh-elaf": (21.4180, 39.8230),
+    "tyo-parkhyatt": (35.6856, 139.6907), "tyo-apa": (35.6930, 139.7030), "tyo-khaosan": (35.7100, 139.7960),
+    "nyc-plaza": (40.7646, -73.9743), "nyc-pod": (40.7563, -73.9700), "nyc-hi": (40.7990, -73.9667),
+}
+
+SIGHT_COORDS = {
+    "isb-faisal": (33.7299, 73.0372), "isb-damanekoh": (33.7395, 73.0597), "isb-monument": (33.6936, 73.0686),
+    "lhr-minar": (31.5925, 74.3095), "lhr-badshahi": (31.5880, 74.3100), "lhr-fort": (31.5880, 74.3150),
+    "khi-mazar": (24.8754, 67.0405), "khi-clifton": (24.7963, 67.0352), "khi-mohatta": (24.8131, 67.0329),
+    "pew-qissa": (34.0080, 71.5760), "pew-museum": (34.0040, 71.5530), "pew-mahabat": (34.0090, 71.5770),
+    "swt-malamjabba": (34.8000, 72.5740), "swt-kalam": (35.4890, 72.5850), "swt-mahodand": (35.7530, 72.6460),
+    "glt-rakaposhi": (36.2140, 74.5120), "glt-kargah": (35.9050, 74.2610), "glt-naltar": (36.1600, 74.1800),
+    "nrn-saif": (34.8770, 73.6930), "nrn-babusar": (35.1500, 74.0400), "nrn-lalazar": (34.9450, 73.7200),
+    "dxb-burj": (25.1972, 55.2744), "dxb-creek": (25.2640, 55.2990), "dxb-desert": (25.0000, 55.5500),
+    "pek-wall": (40.4319, 116.5704), "pek-forbidden": (39.9163, 116.3972), "pek-niujie": (39.8840, 116.3600),
+    "mkh-haram": (21.4225, 39.8262), "mkh-jabalnoor": (21.4575, 39.8592), "mkh-museum": (21.4440, 39.8170),
+    "tyo-fuji": (35.3606, 138.7274), "tyo-sensoji": (35.7148, 139.7967), "tyo-shibuya": (35.6595, 139.7005),
+    "nyc-liberty": (40.6892, -74.0445), "nyc-centralpark": (40.7812, -73.9665), "nyc-met": (40.7794, -73.9632),
+}
+
+# Amenities that make a stay suitable for children (FR3 party fit).
+FAMILY_AMENITIES = {"Family rooms", "Family suites", "Pool", "Breakfast", "Garden", "Water park", "Beach"}
+
+
+# ===========================================================================
+# Reviews for accommodation and restaurants
+# Each listing has a total review count ("reviews" on the stay / dining row)
+# and a rating. reviews.py builds a handful of written reviews per listing from
+# the phrase pools below (deterministic, seeded by listing id) so every card
+# has something to read. The two partner listings get hand-written reviews so
+# the owner dashboards have realistic ones to reply to.
+# ===========================================================================
+TRIP_TYPES = ["Family", "Couple", "Solo", "Friends", "Business"]
+
+REVIEWER_NAMES = [
+    "Ayesha K.", "Bilal R.", "Sana M.", "Omar F.", "Hira T.", "Zain A.", "Fatima Z.", "Usman J.", "Maria L.",
+    "Noor S.", "Hamid K.", "Raza P.", "Mehwish D.", "Daniyal Q.", "Areeba N.", "Kiran B.", "Shahid G.", "Laila W.",
+    "Asad U.", "Rida Y.", "Talha I.", "Zoya E.", "Faraz V.", "Maham C.", "Imran O.", "Hania P.", "Saad W.",
+    "Iqra M.", "Junaid K.", "Anum R.", "Hassan T.", "Sadia A.", "Kamran S.", "Ahmed N.", "Rabia J.", "Yasir B.",
+]
+
+STAY_ASPECTS = ["Cleanliness", "Location", "Value", "Staff"]
+DINING_ASPECTS = ["Food", "Service", "Value", "Ambience"]
+
+REVIEW_PHRASES = {
+    "stay": {
+        "open": {5: ["Loved our stay.", "Would book again without thinking.", "Exceeded what we expected."],
+                 4: ["Good stay overall.", "Comfortable and well run.", "Solid choice for the price."],
+                 3: ["It was okay.", "Mixed experience.", "Fine for a night or two."],
+                 2: ["Not great, sadly.", "Below what the photos promise."]},
+        "near": ["Only {spot_km} km from {nearest_spot}, so sightseeing was easy.",
+                 "We walked to {nearest_spot} every morning."],
+        "far": ["{nearest_spot} is {spot_km} km away, so plan for a ride.",
+                "Location is a bit out of the way ({spot_km} km to {nearest_spot})."],
+        "amenity": ["The {amenity} was a highlight.", "Make sure to use the {amenity}."],
+        "type": {"hotel": ["Rooms were spotless and the beds comfortable.", "Front desk sorted our late check-in quickly."],
+                 "lodge": ["Cosy rooms with proper heating at night.", "Felt homely, staff cooked fresh meals."],
+                 "guesthouse": ["Simple rooms but very clean.", "Host gave great local tips."],
+                 "camping": ["Tents were clean but nights get cold, bring a jacket.", "Bonfire under the stars was magical."]},
+        "Family": ["Kids loved it and staff added an extra mattress for free.", "Safe and comfortable for our parents and children."],
+        "Couple": ["Quiet and romantic, perfect for the two of us."],
+        "Solo": ["Felt safe as a solo traveller."],
+        "Friends": ["Great base for a group trip."],
+        "Business": ["Wi-Fi was fast enough for video calls."],
+        "bad": ["Hot water ran out in the morning.", "Check-in took 40 minutes.", "Room was smaller than the photos.",
+                "Wi-Fi was patchy in our room."],
+    },
+    "dining": {
+        "open": {5: ["Fantastic meal.", "Best food of our whole trip.", "Absolutely worth the visit."],
+                 4: ["Very good food.", "Tasty and good value.", "Enjoyed it a lot."],
+                 3: ["Decent, nothing special.", "Average experience."],
+                 2: ["Disappointing visit.", "Not worth the hype."]},
+        "dish": ["The {must_try} is a must, exactly as good as people say.", "Order the {must_try}, you won't regret it."],
+        "price": ["About {per_head} per head, {value}."],
+        "Family": ["Family seating was comfortable and they had smaller portions for kids.", "Good for families, staff were patient with our kids."],
+        "Couple": ["Nice place for a dinner for two."],
+        "Solo": ["Quick service even when eating alone."],
+        "Friends": ["Big tables, great for a group."],
+        "Business": ["Quiet enough for a work lunch."],
+        "bad": ["Service was slow on a Friday night.", "A bit too oily for us.", "Had to wait 30 minutes for a table.",
+                "Portions were smaller than expected."],
+    },
+}
+
+# Hand-written reviews for the partner listings managed on the owner side.
+# days_ago is turned into a date when the review list is built.
+PARTNER_REVIEWS = {
+    "isb-margalla": [
+        {"id": "rv-mv-1", "user": "Hira T.", "stars": 5, "trip_type": "Family", "days_ago": 3,
+         "text": "Woke up to the Margalla hills from our window. Staff set up a cot for our daughter and breakfast was fresh and hot."},
+        {"id": "rv-mv-2", "user": "Kamran S.", "stars": 4, "trip_type": "Business", "days_ago": 9,
+         "text": "Clean rooms, quick check-in and close to Daman-e-Koh. Wi-Fi dropped a couple of times in the evening."},
+        {"id": "rv-mv-3", "user": "Rabia J.", "stars": 3, "trip_type": "Couple", "days_ago": 16,
+         "text": "Good location in F-7 but the room facing the road was noisy. Ask for a hill-facing room."},
+        {"id": "rv-mv-4", "user": "Yasir B.", "stars": 5, "trip_type": "Friends", "days_ago": 41,
+         "text": "Great value for Islamabad. We hiked Trail 3 every morning and the staff packed us breakfast boxes."},
+    ],
+    "khi-alis": [
+        {"id": "rv-ak-1", "user": "Mehwish D.", "stars": 5, "trip_type": "Family", "days_ago": 2,
+         "text": "The chicken biryani is the real deal, and the family portion fed all five of us. Kids loved the Manchurian."},
+        {"id": "rv-ak-2", "user": "Daniyal Q.", "stars": 4, "trip_type": "Friends", "days_ago": 6,
+         "text": "Steamy kebab and fish fry were excellent. Took a while to get a table on Saturday night."},
+        {"id": "rv-ak-3", "user": "Areeba N.", "stars": 2, "trip_type": "Couple", "days_ago": 12,
+         "text": "Dry chilly was too oily and our order came 40 minutes late."},
+        {"id": "rv-ak-4", "user": "Raza P.", "stars": 5, "trip_type": "Solo", "days_ago": 30,
+         "text": "Honest prices for Clifton. Biryani plus a shake for under 700 rupees."},
+    ],
+}
+
+# Owner replies that already exist when the prototype starts.
+SEED_OWNER_REPLIES = {
+    "rv-mv-3": {"text": "Thank you Rabia. We've moved road-facing rooms to double glazing this month; next time we'll reserve a hill-facing room for you.",
+                "days_ago": 15},
+    "rv-ak-2": {"text": "Thanks Daniyal! You can now book a table in the app so you won't have to wait on weekends.", "days_ago": 5},
+}

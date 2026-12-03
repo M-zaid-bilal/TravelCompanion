@@ -88,6 +88,13 @@
   </ol>
 </section>
 
+{# ---------------- Guest Reviews (reviews.py): read, filter and reply ---------------- #}
+<section class="owner-card" id="reviews" aria-labelledby="ttlReviewsOwner">
+  <div class="oc-head"><h2 id="ttlReviewsOwner">Guest Reviews</h2>
+    <small class="muted">{{ '%.1f'|format(rv.rating) }}★ · {{ "{:,}".format(rv.count) }}</small></div>
+  {% include "_reviews.html" %}
+</section>
+
 <section class="owner-card traveller-preview">
   <p><b>How travellers see you</b><br><small class="muted">Promotions, offers, prices and opening hours appear on your card in Search → Dining.</small></p>
   <button type="button" class="btn small ghost" data-view-as-traveller>{{ m.icon("eye") }} Preview as traveller</button>
@@ -104,5 +111,6 @@
   <li><b>Promote</b> (or <b>Promo</b> on one dish) boosts dishes to travellers for 1–14 days.</li>
   <li><b>Confirm all bookings</b> confirms every pending booking. The 8am booking is flagged because Thursday opens at 9am.</li>
   <li>Use <b>Preview as traveller</b>, then <b>Book table</b> on Ali's Kitchen, and come back: the new booking is here and the alert appears in Menu Mgmt.</li>
+  <li><b>Guest Reviews</b>: tap a star bar or trip type to filter, <b>Reply</b> to answer publicly. Low ratings without a reply are flagged. Travellers see your reply under the review in Search → Dining.</li>
 </ul>
 {% endblock %}

@@ -8,6 +8,7 @@ see on Margalla View Hotel in Customer -> Stays.
 import datetime as dt
 
 from mock_data import RATE_STEP, ROOM_TYPES
+from services import booking_horizon
 
 TYPE_BY_ID = {t["id"]: t for t in ROOM_TYPES}
 OCCUPIED = {"booked", "booked_online", "held"}
@@ -25,9 +26,30 @@ def rate_for(state, date_iso, type_id):
     return state.daily_rates.get(date_iso, {}).get(type_id, state.room_rates[type_id])
 
 
-def rate_dates(days=14):
-    start = today()
-    return [(start + dt.timedelta(days=i)).isoformat() for i in range(days)]
+def in_window(date_iso):
+    """True if the date is between today and the end of the booking window."""
+    try:
+        day = dt.date.fromisoformat(date_iso or "")
+    except ValueError:
+        return False
+    return today() <= day <= booking_horizon()
+
+
+def month_days(year, month):
+    """Bookable dates (today .. end of window) in one calendar month."""
+    first = dt.date(year, month, 1)
+    last = dt.date(year + (month == 12), month % 12 + 1, 1) - dt.timedelta(days=1)
+    start, end = max(first, today()), min(last, booking_horizon())
+    return [(start + dt.timedelta(days=i)).isoformat() for i in range((end - start).days + 1)]
+
+
+def window_months():
+    """(year, month) for every month the booking window touches."""
+    months, day, last = [], today().replace(day=1), booking_horizon()
+    while day <= last:
+        months.append((day.year, day.month))
+        day = (day + dt.timedelta(days=32)).replace(day=1)
+    return months
 
 
 def occupancy(rooms):

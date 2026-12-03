@@ -11,6 +11,7 @@ from flask import Blueprint, render_template, url_for
 
 import recommender
 import restaurant_service as rs
+import reviews
 import services
 from helpers import current_state, fail, needs_network, ok, payload
 from views.owner_context import owner_context
@@ -24,7 +25,8 @@ AUDIENCES = ("Travellers to Karachi", "All travellers")
 @bp.route("/restaurant")
 def dashboard():
     state = current_state()
-    return render_template("restaurant/dashboard.html", view="restaurant_dashboard", **owner_context(state))
+    return render_template("restaurant/dashboard.html", view="restaurant_dashboard", **owner_context(state),
+                           **reviews.template_context(state, "dining", state.restaurant_profile["id"], owner=True, limit=3))
 
 
 # ---------------------------------------------------------------------------
@@ -83,8 +85,9 @@ def api_book_table():
         return fail("Party size must be between 1 and 20.")
     if services.validate_contact(phone) != "phone":
         return fail("Use a Pakistani mobile number like 0300-1234567.")
-    if date < dt.date.today():
-        return fail("Pick today or a future date.")
+    window_error = services.booking_window_error(date, what="Table bookings")
+    if window_error:
+        return fail(window_error)
     if not rs.TIME_RE.match(time):
         return fail("Choose an arrival time.")
     day = state.operating_hours[date.weekday()]

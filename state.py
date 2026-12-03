@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 import restaurant_service as rs
 import hotel_service as hs
 from mock_data import (CITIES, CURRENT_BOOKINGS, DEFAULT_PROFILE, HOTEL_BOOKINGS, HOTEL_PROFILE, HOTEL_ROOMS, MENU,
-                       OPERATING_HOURS, POPULAR_DISHES, RECENT_ORDERS, RESTAURANT_PROFILE, ROOM_TYPES, all_dining,
-                       all_sights, all_stays, trending_by_id)
+                       OPERATING_HOURS, POPULAR_DISHES, RECENT_ORDERS, RESTAURANT_PROFILE, ROOM_TYPES,
+                       SEED_OWNER_REPLIES, all_dining, all_sights, all_stays, trending_by_id)
 
 ISO = "%Y-%m-%d"
 
@@ -115,6 +115,13 @@ def seed_hotel_bookings():
     return out
 
 
+def seed_replies():
+    """Owner replies that already exist on the partner listings' reviews."""
+    today = dt.date.today()
+    return {rid: {"text": r["text"], "date": (today - dt.timedelta(days=r["days_ago"])).isoformat()}
+            for rid, r in SEED_OWNER_REPLIES.items()}
+
+
 def empty_itinerary():
     return {"title": "Travel Itinerary", "blocks": []}
 
@@ -130,7 +137,7 @@ class TripState:
     to_city: str = ""
     adults: int = 2
     children_under_10: int = 1
-    max_budget_pkr: int = None          # optional budget (two-way fare for the whole party)
+    max_budget_pkr: int | None = None          # optional budget (two-way fare for the whole party)
     rec_history: list = field(default_factory=list)   # (destination_id, action) for the recommender
     last_search_key: str = ""
     saved_itinerary: dict = field(default_factory=seed_itinerary)
@@ -170,6 +177,11 @@ class TripState:
     daily_rates: dict = field(default_factory=dict)    # {"2026-12-05": {"standard": 13000, ...}}
     hotel_bookings: list = field(default_factory=seed_hotel_bookings)
     hotel_rate_date: str = field(default_factory=lambda: dt.date.today().isoformat())
+
+    # ----- Reviews (stays + restaurants, see reviews.py) -------------------
+    user_reviews: dict = field(default_factory=dict)       # {listing_id: [review, ...]} written by this traveller
+    review_replies: dict = field(default_factory=seed_replies)  # {review_id: {"text", "date"}} from owners
+    helpful_votes: set = field(default_factory=set)        # review ids this traveller marked helpful
 
     # ----- read helpers -----------------------------------------------------
     @property

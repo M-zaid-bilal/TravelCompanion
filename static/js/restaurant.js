@@ -8,7 +8,8 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const { api, toast, openModal, closeModal, reload, announce } = window.OTCApp;
-  const OWNER = window.OTC_OWNER || { menu: [], hours: [] };
+  const dataEl = document.getElementById("owner-data");
+  const OWNER = dataEl ? JSON.parse(dataEl.dataset.json) : { menu: [], hours: [] };
 
   const allItems = () => OWNER.menu.flatMap((sec) => sec.items.map((it) => ({ ...it, section: sec.name })));
   const findItem = (id) => allItems().find((it) => it.id === id);

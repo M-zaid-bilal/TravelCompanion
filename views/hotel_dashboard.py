@@ -12,6 +12,8 @@ import datetime as dt
 from flask import Blueprint, render_template, request
 
 import hotel_service as hs
+import services
+import reviews
 from helpers import current_state, fail, ok, payload
 from mock_data import ROOM_TYPES
 
@@ -31,7 +33,7 @@ def booking_view(state, b):
 
 def hotel_context(state):
     rate_date = request.args.get("date") or state.hotel_rate_date
-    if rate_date not in hs.rate_dates():
+    if not hs.in_window(rate_date):
         rate_date = hs.today().isoformat()
     state.hotel_rate_date = rate_date
     bookings = [booking_view(state, b) for b in state.hotel_bookings]
@@ -43,8 +45,17 @@ def hotel_context(state):
     for t in ROOM_TYPES:
         group = [r for r in state.hotel_rooms if r["type"] == t["id"]]
         by_type.append(dict(t, **hs.occupancy(group)))
+    # Calendar tab: one month of the booking window at a time (?month=YYYY-MM)
+    months = hs.window_months()
+    try:
+        month = tuple(int(x) for x in request.args.get("month", "").split("-"))
+    except ValueError:
+        month = ()
+    if month not in months:
+        month = months[0]
+    i = months.index(month)
     calendar = []
-    for d in hs.rate_dates():
+    for d in hs.month_days(*month):
         day = dt.date.fromisoformat(d)
         calendar.append({
             "date": d, "label": day.strftime("%a %d %b"),
@@ -63,8 +74,13 @@ def hotel_context(state):
         "pending_count": len(pending),
         "rooms": rooms,
         "rate_date": rate_date,
-        "rate_dates": [{"value": d, "label": dt.date.fromisoformat(d).strftime("%a %d %b") + (" (today)" if i == 0 else "")}
-                       for i, d in enumerate(hs.rate_dates())],
+        "rate_min": hs.today().isoformat(),
+        "rate_max": services.booking_horizon().isoformat(),
+        "window_end": services.booking_horizon(),
+        "window_months": services.BOOKING_WINDOW_MONTHS,
+        "cal_month": dt.date(month[0], month[1], 1),
+        "cal_prev": "%d-%02d" % months[i - 1] if i > 0 else None,
+        "cal_next": "%d-%02d" % months[i + 1] if i + 1 < len(months) else None,
         "rates": [dict(t, rate=hs.rate_for(state, rate_date, t["id"]), base=state.room_rates[t["id"]],
                        override=t["id"] in state.daily_rates.get(rate_date, {})) for t in ROOM_TYPES],
         "rate_step": hs.STEP,
@@ -75,7 +91,8 @@ def hotel_context(state):
 @bp.route("/hotel")
 def dashboard():
     state = current_state()
-    return render_template("hotel/dashboard.html", view="hotel_dashboard", **hotel_context(state))
+    return render_template("hotel/dashboard.html", view="hotel_dashboard", **hotel_context(state),
+                           **reviews.template_context(state, "stay", state.hotel_profile["id"], owner=True, limit=3))
 
 
 @bp.post("/api/hotel/rates")
@@ -83,8 +100,9 @@ def api_apply_rates():
     state = current_state()
     data = payload()
     date = data.get("date")
-    if date not in hs.rate_dates():
-        return fail("Pick a date within the next 14 days.")
+    if not hs.in_window(date):
+        return fail(f"Pick a date between today and {services.booking_horizon().strftime('%d %b %Y')} "
+                    f"({services.BOOKING_WINDOW_MONTHS} months ahead).")
     rates = {}
     for t in ROOM_TYPES:
         rate = hs.clean_rate((data.get("rates") or {}).get(t["id"]))

@@ -67,24 +67,53 @@
     {% endif %}
   </section>
 
-  {# ---------------- FR3 / FR4: stays with filters ---------------- #}
+  {# ---------------- FR3 / FR4: stay recommendations + filters ---------------- #}
   <section class="panel" role="tabpanel" id="panel-stays" aria-labelledby="tab-stays" {{ '' if tab == 'stays' else 'hidden' }}>
-    <form class="filters" method="get" data-autosubmit>
+    <form class="filters" method="get" data-autosubmit aria-label="Filter stays">
       <input type="hidden" name="tab" value="stays">
       <label>Sort by
-        <select name="sort">{% for key, val in sorts.items() %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ val[0] }}</option>{% endfor %}</select></label>
+        <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ label }}</option>{% endfor %}</select></label>
       <label>Type
-        <select name="type"><option value="">All</option>{% for t in ["hotel", "lodge", "guesthouse", "camping"] %}<option value="{{ t }}" {{ 'selected' if stay_type == t }}>{{ t|capitalize }}</option>{% endfor %}</select></label>
+        <select name="type"><option value="">All</option>{% for t in stay_types %}<option value="{{ t }}" {{ 'selected' if stay_type == t }}>{{ t|capitalize }}</option>{% endfor %}</select></label>
+      <label>Near tourist spot
+        <select name="spot"><option value="">Each stay's nearest</option>{% for sp in found.spots %}<option value="{{ sp.id }}" {{ 'selected' if spot_id == sp.id }}>{{ sp.name }}</option>{% endfor %}</select></label>
+      <label>Distance
+        <select name="max_km"><option value="">Any distance</option>{% for km in distance_limits %}<option value="{{ km }}" {{ 'selected' if max_km == km }}>Within {{ km }} km</option>{% endfor %}</select></label>
       <label>Min rating
-        <select name="min_rating">{% for r in [0, 4.0, 4.3, 4.5] %}<option value="{{ r }}" {{ 'selected' if min_rating == r }}>{{ 'Any' if r == 0 else r ~ '+' }}</option>{% endfor %}</select></label>
+        <select name="min_rating">{% for r in min_ratings %}<option value="{{ r }}" {{ 'selected' if min_rating == r }}>{{ 'Any' if r == 0 else r ~ '+ stars' }}</option>{% endfor %}</select></label>
       <label class="range">Max price / night <output id="maxOut">{{ max_price|pkr }}</output>
         <input type="range" name="max_price" min="2000" max="{{ ceiling }}" step="1000" value="{{ max_price }}" data-output="#maxOut"></label>
     </form>
+    <p class="result-count" role="status">
+      Showing <b>{{ stays|length }}</b> of {{ found.total }} stays{% if found.spot %} · distances to <b>{{ found.spot.name }}</b>{% endif %}
+      {% if filters_on %} · <a href="{{ url_for('results', tab='stays', sort=sort) }}">Clear filters</a>{% endif %}
+    </p>
+
+    {% if prebook_error %}<p class="notice">{{ m.icon("calendar", "inline") }} {{ prebook_error }} You can still save stays to your itinerary.</p>{% endif %}
+
+    {# FR3: top picks for this party and plan #}
+    {% if found.picks %}
+    <section class="picks" aria-labelledby="ttlPicks">
+      <h3 id="ttlPicks">{{ m.icon("star", "inline") }} Recommended for you</h3>
+      <small class="muted">For {{ state.adults }} adult{{ 's' if state.adults != 1 }}{% if state.children_under_10 %} + {{ state.children_under_10 }} child{{ 'ren' if state.children_under_10 != 1 }}{% endif %}
+        {%- if found.spot %}, near {{ found.spot.name }}{% elif found.planned %}, near {{ found.planned|join(', ') }} on your plan{% endif %}</small>
+      <ol>
+        {% for p in found.picks %}
+        <li><a href="#stay-{{ p.id }}" data-scroll-to="stay-{{ p.id }}">
+          <span class="match-badge" aria-label="{{ p.match }} percent match">{{ p.match }}%</span>
+          <span class="grow"><b>{{ p.name }}</b><br><small class="muted">{{ p.reasons[0] if p.reasons else p.type|capitalize }}</small></span>
+          <span class="price-sm">{{ p.price|pkr }}<small>/night</small></span></a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+
     {% for s in stays %}
     {% set is_partner = s.id == partner_hotel_id and hotel_live %}
-    <article class="card stay{{ ' partner' if is_partner }}">
+    <article class="card stay{{ ' partner' if is_partner }}{{ ' best' if s.best_match }}" id="stay-{{ s.id }}" tabindex="-1">
       <div class="grow">
-        <b>{{ s.name }}</b> <span class="tag">{{ s.type|capitalize }}</span><br>
+        <b>{{ s.name }}</b> <span class="tag">{{ s.type|capitalize }}</span>
+        {% if s.best_match %}<span class="tag good">Best match</span>{% endif %}<br>
         {% if is_partner %}
         {# Live data from the Hotel Owner Dashboard (Daily Rates Controls + Room Status) #}
         <div class="partner-line">
@@ -94,34 +123,50 @@
           {% if hotel_live.rate != hotel_live.base %}<span class="tag">Base {{ hotel_live.base|pkr }}</span>{% endif %}
         </div>
         {% endif %}
-        {{ m.stars(s.rating) }} <small class="muted">({{ "{:,}".format(s.reviews) }} reviews)</small><br>
-        <small>{{ m.icon("pin", "inline") }} {{ s.spot_km }} km to <b>{{ s.nearest_spot }}</b></small>
+        {{ m.stars(s.rating) }}
+        <button type="button" class="linkish small" data-reviews-open data-kind="stay" data-id="{{ s.id }}">{{ "{:,}".format(s.reviews) }} reviews ›</button><br>
+        <small>{{ m.icon("pin", "inline") }}
+          {% if s.spot_dist is none %}Distance to {{ s.spot_name }} unknown{% else %}{{ s.spot_dist }} km to <b>{{ s.spot_name }}</b>{% endif %}</small>
+        {% if s.reasons %}<ul class="why">{% for r in s.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+        {% if s.caveats %}<ul class="why caveat">{% for c in s.caveats %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+        {% if s.teaser %}<p class="teaser">“{{ s.teaser.text|truncate(95) }}” <small class="muted">— {{ s.teaser.user }}, {{ s.teaser.trip_type|lower }} trip</small></p>{% endif %}
         <div class="amen">{% for a in s.amenities %}<span>{{ a }}</span>{% endfor %}</div>
+        <details class="match-why"><summary><span class="match-badge sm">{{ s.match }}%</span> match · why?</summary>
+          <ul>{% for p in s.match_parts %}
+            <li><span>{{ p.label }} <small class="muted">({{ p.weight }}%)</small></span><progress class="bar" value="{{ p.percent }}" max="100" aria-hidden="true"></progress><small>{{ p.percent }}</small></li>
+          {% endfor %}</ul>
+        </details>
       </div>
       <div class="price-col">
         <b class="price">{{ s.price|pkr }}</b><small class="muted">per night</small>
         <small>{{ s.total|pkr }} for {{ state.nights() or 1 }}n × {{ s.rooms }} room{{ 's' if s.rooms != 1 }}</small>
         <button class="btn small ghost" data-add="stay" data-id="{{ s.id }}">{{ m.icon("plus") }} Save</button>
-        <button class="btn small primary" data-add="stay" data-id="{{ s.id }}" data-prebook="1" {{ 'disabled' if is_partner and hotel_live.sold_out }}>Pre-book</button>
+        <button class="btn small primary" data-add="stay" data-id="{{ s.id }}" data-prebook="1" {{ 'disabled' if prebook_error or (is_partner and hotel_live.sold_out) }}>Pre-book</button>
       </div>
     </article>
     {% else %}
-    <p class="empty-inline">No stays match these filters. Try a higher price or lower rating.</p>
+    <p class="empty-inline">No stays match these filters. Try a higher price, a lower rating or a longer distance.
+      <br><a href="{{ url_for('results', tab='stays') }}">Clear filters</a></p>
     {% endfor %}
   </section>
 
-  {# ---------------- FR10: dining ---------------- #}
+  {# ---------------- FR10: dining with reviews ---------------- #}
   <section class="panel" role="tabpanel" id="panel-dining" aria-labelledby="tab-dining" {{ '' if tab == 'dining' else 'hidden' }}>
     <div class="chip-row" role="group" aria-label="Cuisine filter">
-      <a class="chip{{ ' on' if not cuisine }}" href="?tab=dining">All</a>
-      {% for c in cuisines %}<a class="chip{{ ' on' if cuisine == c }}" href="?tab=dining&amp;cuisine={{ c|urlencode }}">{{ c }}</a>{% endfor %}
+      <a class="chip{{ ' on' if not cuisine }}" href="{{ url_for('results', tab='dining', dsort=dsort) }}">All</a>
+      {% for c in cuisines %}<a class="chip{{ ' on' if cuisine == c }}" href="{{ url_for('results', tab='dining', cuisine=c, dsort=dsort) }}">{{ c }}</a>{% endfor %}
     </div>
+    <form class="chip-row left" method="get" data-autosubmit>
+      <input type="hidden" name="tab" value="dining"><input type="hidden" name="cuisine" value="{{ cuisine }}">
+      <label class="small">Sort <select name="dsort">{% for key, label in dining_sorts.items() %}<option value="{{ key }}" {{ 'selected' if dsort == key }}>{{ label }}</option>{% endfor %}</select></label>
+    </form>
     {% for d in dining %}
     {% set is_partner = d.id == partner_restaurant_id and restaurant_live %}
-    <article class="card{{ ' partner' if is_partner }}">
+    <article class="card{{ ' partner' if is_partner }}" id="dine-{{ d.id }}">
       <div class="grow">
         <b>{{ d.name }}</b> <span class="tag">{{ d.cuisine }}</span><br>
-        {{ m.stars(d.rating) }}<br>
+        {{ m.stars(d.rating) }}
+        <button type="button" class="linkish small" data-reviews-open data-kind="dining" data-id="{{ d.id }}">{{ "{:,}".format(d.reviews) }} reviews ›</button><br>
         {% if is_partner %}
         {# Live data from the Restaurant Owner side (hours, prices, promotions, offers, sold out) #}
         <small class="muted">Today {{ restaurant_live.today_hours }} · {{ d.km }} km from centre</small><br>
@@ -137,6 +182,7 @@
         <small class="muted">{{ d.timings }} · {{ d.km }} km from centre</small><br>
         <small>Must try: <b>{{ d.must_try }}</b></small>
         {% endif %}
+        {% if d.teaser %}<p class="teaser">“{{ d.teaser.text|truncate(95) }}” <small class="muted">— {{ d.teaser.user }}, {{ d.teaser.trip_type|lower }} trip</small></p>{% endif %}
       </div>
       <div class="price-col">
         <b class="price">{{ d.price_for_two|pkr }}</b><small class="muted">for two</small>
@@ -178,12 +224,12 @@
 <section class="sheet" id="modal-book" role="dialog" aria-modal="true" aria-labelledby="ttlBook" hidden>
   <header class="sheet-head"><h2 id="ttlBook">Book a table · Ali's Kitchen</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
   <form data-owner-form="book" class="stack">
-    <p class="muted small">Open today: {{ restaurant_live.today_hours }}. The restaurant confirms your booking.</p>
+    <p class="muted small">Open today: {{ restaurant_live.today_hours }}. Book any day up to {{ booking_horizon.strftime('%d %b %Y') }}. The restaurant confirms your booking.</p>
     <label>Name<input name="name" value="{{ state.profile.name }}" required></label>
     <label>Mobile<input name="phone" value="{{ state.profile.phone }}" required></label>
     <div class="row gap">
       <label class="grow">People<input type="number" name="party" min="1" max="20" value="{{ state.adults + state.children_under_10 }}"></label>
-      <label class="grow">Date<input type="date" name="date" value="{{ now.strftime('%Y-%m-%d') }}" min="{{ now.strftime('%Y-%m-%d') }}"></label>
+      <label class="grow">Date<input type="date" name="date" value="{{ now.strftime('%Y-%m-%d') }}" min="{{ now.strftime('%Y-%m-%d') }}" max="{{ booking_horizon.isoformat() }}"></label>
       <label class="grow">Time<input type="time" name="time" value="13:00"></label>
     </div>
     <p class="form-error" role="alert"></p>
@@ -197,7 +243,9 @@
 {% block notes %}
 <ul class="notes">
   <li>Fares are two-way PKR estimates for your whole group (children under 10 get a discount).</li>
-  <li><b>Stays</b>: change sort, type, rating or the price slider; results update straight away.</li>
+  <li><b>Stays</b> start with <b>Recommended for you</b>: a Match % for your party, dates and plan, with the reasons. Open <i>why?</i> on a card for the score breakdown.</li>
+  <li>Filter stays by price, minimum rating, type, and distance to <b>any tourist spot</b> (e.g. pick Faisal Mosque, then <i>Within 3 km</i>).</li>
+  <li>Tap <b>“N reviews ›”</b> on any stay or restaurant to read reviews, filter by trip type or stars, mark them helpful, or write your own (rating updates live).</li>
   <li>Every <b>Add</b> / <b>Pre-book</b> button puts the item into the itinerary (watch the badge).</li>
   <li>Open a sight's reviews to read what other travellers said.</li>
   <li>Turn on <b>Simulate offline</b> to see how search behaves without internet.</li>

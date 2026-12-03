@@ -8,7 +8,8 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const { api, toast, openModal, reload, announce } = window.OTCApp;
-  const H = window.OTC_HOTEL || { bookings: [], rooms: [] };
+  const dataEl = document.getElementById("hotel-data");
+  const H = dataEl ? JSON.parse(dataEl.dataset.json) : { bookings: [], rooms: [] };
   const pkr = (n) => "PKR " + Number(n).toLocaleString("en-US");
 
   function dl(target, rows) {
@@ -136,7 +137,11 @@
   document.addEventListener("change", async (e) => {
     const t = e.target;
     if (t.matches("[data-rate-date]")) {
-      // Load the saved rates for the chosen date
+      // Load the saved rates for the chosen date (ignore half-typed or out-of-window dates)
+      if (!t.value || t.value < t.min || t.value > t.max) {
+        OTCApp.toast(`Pick a date between ${OTCApp.fmtDay(t.min)} and ${OTCApp.fmtDay(t.max)}.`, { error: true });
+        return;
+      }
       const url = new URL(location.href);
       url.searchParams.set("date", t.value);
       url.searchParams.set("tab", "dashboard");

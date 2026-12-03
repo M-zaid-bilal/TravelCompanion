@@ -1,8 +1,9 @@
 """
 services.py
-Pure business logic used by the routes: fare estimation (FR2), accommodation
-filtering (FR3/FR4), dining (FR10), sightseeing (FR8), validation, and the
-Google Calendar / .ics helpers (FR5).
+Pure business logic used by the routes: fare estimation (FR2), dining (FR10),
+sightseeing (FR8), validation, and the Google Calendar / .ics helpers (FR5).
+Stay recommendations and filtering (FR3/FR4) are in stay_service.py, reviews
+for stays and restaurants in reviews.py.
 """
 
 import datetime as dt
@@ -11,7 +12,7 @@ import re
 from urllib.parse import urlencode
 
 from mock_data import (BUS_OPERATORS, CITIES, DINING, DOMESTIC_AIRLINES, INTERNATIONAL_AIRLINES,
-                       MOUNTAIN_CITIES, SIGHTS, STAYS, TRAINS)
+                       MOUNTAIN_CITIES, SIGHTS, TRAINS)
 
 ISO = "%Y-%m-%d"
 
@@ -21,6 +22,38 @@ ISO = "%Y-%m-%d"
 # ---------------------------------------------------------------------------
 def pkr(value):
     return f"PKR {int(round(value)):,}"
+
+
+# ---------------------------------------------------------------------------
+# Booking window: how far ahead hotels and restaurants take bookings.
+# One setting for the whole app (hotel rates + calendar, hotel pre-book,
+# restaurant table booking). Trip planning itself is not limited.
+# ---------------------------------------------------------------------------
+BOOKING_WINDOW_MONTHS = 6
+
+
+def add_months(day, months):
+    """Same day N months later, clamped to the month's last day (31 Jan + 1 -> 28/29 Feb)."""
+    month_index = day.month - 1 + months
+    year, month = day.year + month_index // 12, month_index % 12 + 1
+    next_first = dt.date(year + (month == 12), month % 12 + 1, 1)
+    return dt.date(year, month, min(day.day, (next_first - dt.timedelta(days=1)).day))
+
+
+def booking_horizon(today=None):
+    """Last date that can be booked."""
+    return add_months(today or dt.date.today(), BOOKING_WINDOW_MONTHS)
+
+
+def booking_window_error(start, end=None, what="Bookings"):
+    """None if [start, end] is bookable, otherwise a message for the traveller / owner."""
+    today, last = dt.date.today(), booking_horizon()
+    if start < today:
+        return "Pick today or a future date."
+    if (end or start) > last:
+        return (f"{what} open up to {BOOKING_WINDOW_MONTHS} months ahead, until {last.strftime('%d %b %Y')}. "
+                f"Choose earlier dates.")
+    return None
 
 
 def nice_date(value, fmt="%d %b"):
@@ -145,40 +178,8 @@ def estimate_fares(from_id, to_id, adults, children):
 
 
 # ---------------------------------------------------------------------------
-# FR3 / FR4 - accommodation with filters
+# FR3 / FR4 (stays) live in stay_service.py. FR10 dining + FR8 sights below.
 # ---------------------------------------------------------------------------
-STAY_SORTS = {
-    "price": ("Price: low to high", lambda s: s["price"]),
-    "nearest": ("Nearest tourist spot", lambda s: s["spot_km"]),
-    "rating": ("User rating", lambda s: -s["rating"]),
-}
-
-
-def filter_stays(city_id, nights, adults, sort="price", max_price=None, min_rating=0.0, stay_type="",
-                 price_overrides=None):
-    """price_overrides lets partner hotels (Hotel Owner side) show their live nightly rate."""
-    rooms = max(1, math.ceil(adults / 2))
-    stays = []
-    for s in STAYS.get(city_id, []):
-        if price_overrides and s["id"] in price_overrides:
-            s = dict(s, price=price_overrides[s["id"]], live=True)
-        if max_price and s["price"] > max_price:
-            continue
-        if s["rating"] < min_rating:
-            continue
-        if stay_type and s["type"] != stay_type:
-            continue
-        stays.append(dict(s, rooms=rooms, total=s["price"] * max(1, nights) * rooms))
-    key = STAY_SORTS.get(sort, STAY_SORTS["price"])[1]
-    stays.sort(key=key)
-    return stays
-
-
-def price_ceiling(city_id):
-    prices = [s["price"] for s in STAYS.get(city_id, [])]
-    return max(prices) if prices else 0
-
-
 def filter_dining(city_id, cuisine=""):
     items = DINING.get(city_id, [])
     if cuisine:
@@ -289,7 +290,7 @@ def build_ics(state):
     def esc(text):
         return text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
 
-    stamp = dt.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Our Travel Companion//v1.0.0//EN", "CALSCALE:GREGORIAN"]
     for i, ev in enumerate(calendar_events(state)):
         out += [

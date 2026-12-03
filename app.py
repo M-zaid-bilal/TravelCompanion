@@ -12,7 +12,6 @@ Run:
 """
 
 import datetime as dt
-import json
 import os
 import re
 import uuid
@@ -20,7 +19,9 @@ import uuid
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 
 import restaurant_service
+import reviews
 import services
+import stay_service
 from helpers import current_state, fail, needs_account, needs_network, ok, payload
 from mock_data import CITIES, TRENDING, all_dining, all_sights, all_stays
 from state import create_share_token, reset_state, state_for_token
@@ -58,6 +59,7 @@ def inject_globals():
         "itinerary_count": state.item_count(),
         "owner_view": owner_side(),
         "restaurant": state.restaurant_profile,
+        "booking_horizon": services.booking_horizon(),
     }
 
 
@@ -124,20 +126,35 @@ def minimal():
     return render_template("minimal.html", view="minimal", trending=trending_sections(state))
 
 
+DINING_SORTS = {"rating": "Top rated", "reviews": "Most reviewed", "price": "Price for two", "near": "Nearest"}
+
+
+def _number(value, default, cast=float):
+    try:
+        return cast(value) if value not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
 @app.route("/results")
 def results():
     state = current_state()
     tab = request.args.get("tab", "fares")
-    sort = request.args.get("sort", "price")
+    sort = request.args.get("sort", "match")
+    sort = sort if sort in stay_service.SORTS else "match"
     stay_type = request.args.get("type", "")
+    spot_id = request.args.get("spot", "")
+    max_km = _number(request.args.get("max_km"), None)
     cuisine = request.args.get("cuisine", "")
-    min_rating = float(request.args.get("min_rating", 0) or 0)
-    ceiling = services.price_ceiling(state.to_city) if state.to_city else 0
-    max_price = int(request.args.get("max_price", ceiling) or ceiling)
+    dsort = request.args.get("dsort", "rating")
+    dsort = dsort if dsort in DINING_SORTS else "rating"
+    min_rating = _number(request.args.get("min_rating"), 0.0)
 
-    ctx = {"view": "results", "tab": tab, "sort": sort, "stay_type": stay_type, "cuisine": cuisine,
-           "min_rating": min_rating, "max_price": max_price, "ceiling": ceiling,
-           "sorts": services.STAY_SORTS, "trending": trending_sections(state)}
+    ctx = {"view": "results", "tab": tab, "sort": sort, "stay_type": stay_type, "cuisine": cuisine, "dsort": dsort,
+           "min_rating": min_rating, "spot_id": spot_id, "max_km": max_km,
+           "sorts": stay_service.SORTS, "stay_types": stay_service.STAY_TYPES, "min_ratings": stay_service.MIN_RATINGS,
+           "distance_limits": stay_service.DISTANCE_LIMITS, "dining_sorts": DINING_SORTS,
+           "trending": trending_sections(state)}
     if state.to_city and not state.offline_mode:
         # Recommender signal: count a search once per destination + start date
         search_key = f"{state.to_city}:{state.start_date}"
@@ -146,7 +163,13 @@ def results():
             recommender.log_city(state, state.to_city, "search")
         # Partner listings managed on the owner side (live rate, rooms left, offers, promotions)
         hotel_live = hotel_service.customer_summary(state) if state.to_city == state.hotel_profile["city"] else None
-        overrides = {state.hotel_profile["id"]: hotel_live["rate"]} if hotel_live else None
+        overrides = ({state.hotel_profile["id"]: {"price": hotel_live["rate"], "live": True,
+                                                  "sold_out": hotel_live["sold_out"]}} if hotel_live else None)
+        ceiling = stay_service.price_ceiling(state.to_city, overrides)
+        max_price = _number(request.args.get("max_price"), ceiling, int)
+        found = stay_service.search(state, state.to_city, sort, max_price if max_price < ceiling else None, min_rating,
+                                    stay_type, spot_id, max_km, overrides)
+        filters_on = bool(stay_type or spot_id or max_km or min_rating or max_price < ceiling)
         ctx.update(
             hotel_live=hotel_live,
             partner_hotel_id=state.hotel_profile["id"],
@@ -154,13 +177,91 @@ def results():
             partner_restaurant_id=state.restaurant_profile["id"],
             fares=services.estimate_fares(state.from_city, state.to_city, state.adults, state.children_under_10),
             distance=services.distance_km(state.from_city, state.to_city) if state.from_city else 0,
-            stays=services.filter_stays(state.to_city, state.nights(), state.adults, sort, max_price, min_rating, stay_type,
-                                        price_overrides=overrides),
-            dining=services.filter_dining(state.to_city, cuisine),
+            prebook_error=services.booking_window_error(dt.date.fromisoformat(state.start_date),
+                                                        dt.date.fromisoformat(state.end_date), "Hotel bookings"),
+            found=found, stays=found["stays"], ceiling=ceiling, max_price=max_price, filters_on=filters_on,
+            dining=dining_results(state, cuisine, dsort),
             cuisines=services.cuisines(state.to_city),
             sights=services.sights_for(state.to_city),
         )
     return render_template("results.html", **ctx)
+
+
+def dining_results(state, cuisine, sort):
+    """FR10 restaurants with live ratings from reviews (reviews.py)."""
+    party = reviews.party_trip_type(state)
+    items = [dict(d, **reviews.live_fields(state, "dining", d["id"], party))
+             for d in services.filter_dining(state.to_city, cuisine)]
+    keys = {"rating": lambda d: (-d["rating"], -d["reviews"]), "reviews": lambda d: -d["reviews"],
+            "price": lambda d: d["price_for_two"], "near": lambda d: d["km"]}
+    return sorted(items, key=keys[sort])
+
+
+# ---------------------------------------------------------------------------
+# Reviews for stays and restaurants (reviews.py)
+# ---------------------------------------------------------------------------
+@app.route("/reviews/<kind>/<listing_id>")
+def reviews_fragment(kind, listing_id):
+    """HTML fragment for the Reviews sheet (traveller) and the owners' review cards."""
+    state = current_state()
+    if not reviews.listing(kind, listing_id):
+        abort(404)
+    owner = request.args.get("owner") == "1" and listing_id == reviews.owner_listing_id(state, kind)
+    ctx = reviews.template_context(state, kind, listing_id, owner, request.args.get("sort", "recent"),
+                          request.args.get("trip", ""), _number(request.args.get("stars"), 0, int),
+                          _number(request.args.get("limit"), None, int))
+    return render_template("_reviews.html", **ctx)
+
+
+@app.post("/api/reviews")
+@needs_network
+@needs_account
+def api_review_add():
+    data = payload()
+    state = current_state()
+    kind, listing_id = data.get("kind"), data.get("id")
+    review, error = reviews.add_review(state, kind, listing_id, data.get("stars"), data.get("text"),
+                                       data.get("trip_type"))
+    if error:
+        return fail(error)
+    s = reviews.summary(state, kind, listing_id)
+    if s is None:
+        return fail("Unknown place")
+    return ok(message=f"Thanks! Your review of {s['name']} is live.", review=review,
+              rating=round(s["rating"], 2), count=s["count"])
+
+
+@app.post("/api/reviews/remove")
+@needs_network
+def api_review_remove():
+    data = payload()
+    state = current_state()
+    error = reviews.remove_review(state, data.get("id"), data.get("review_id"))
+    if error:
+        return fail(error)
+    return ok(message="Your review was deleted")
+
+
+@app.post("/api/reviews/helpful")
+@needs_network
+def api_review_helpful():
+    data = payload()
+    voted, error = reviews.toggle_helpful(current_state(), data.get("kind"), data.get("id"), data.get("review_id"))
+    if error:
+        return fail(error)
+    return ok(voted=voted, message="Marked as helpful" if voted else "Helpful vote removed")
+
+
+@app.post("/api/reviews/reply")
+@needs_network
+def api_review_reply():
+    data = payload()
+    error = reviews.set_reply(current_state(), data.get("kind"), data.get("id"), data.get("review_id"),
+                              data.get("text"))
+    if error:
+        return fail(error)
+    return ok(message="Reply posted. Travellers see it under the review." if (data.get("text") or "").strip()
+              else "Reply removed")
 
 
 def itinerary_context(state):
@@ -182,7 +283,7 @@ def itinerary_context(state):
     return {
         "range_start": start, "range_end": end, "legs": legs, "colour": colour, "cells": cells,
         "sight_suggestions": sight_suggestions, "stays_lookup": stays,
-        "itinerary_json": json.dumps(state.saved_itinerary),
+        "saved_itinerary": state.saved_itinerary,
     }
 
 
@@ -292,6 +393,8 @@ def api_nearest():
         cid = services.nearest_city(float(request.args["lat"]), float(request.args["lng"]))
     except (KeyError, ValueError):
         return fail("Location unavailable")
+    if cid is None:
+        return fail("Location unavailable")
     return ok(id=cid, name=CITIES[cid]["name"])
 
 
@@ -316,6 +419,11 @@ def api_itinerary_add():
     kind, item_id = data.get("type"), data.get("id")
     if kind == "stay":
         hotel_booking = None
+        if data.get("prebook"):
+            window_error = services.booking_window_error(dt.date.fromisoformat(state.start_date),
+                                                         dt.date.fromisoformat(state.end_date), "Hotel bookings")
+            if window_error:
+                return fail(window_error)
         if item_id == state.hotel_profile["id"] and data.get("prebook"):
             # Partner hotel: the pre-booking goes to the Hotel Owner's Incoming Booking Alerts
             if state.offline_mode:

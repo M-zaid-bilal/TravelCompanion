@@ -1,0 +1,127 @@
+{% import "_macros.html" as m with context %}
+{# ---------------------------------------------------------------------------
+   Reviews for one stay or restaurant (reviews.py -> template_context).
+   Used in two places:
+     - Traveller: the Reviews sheet opened from a Stays / Dining card
+       (fetched from /reviews/<kind>/<id>), with Write a review + Helpful.
+     - Owner: the Guest Reviews card on the Hotel and Restaurant dashboards
+       (rv_owner = True), with Reply instead of writing.
+   static/js/reviews.js re-fetches this fragment when a filter changes.
+--------------------------------------------------------------------------- #}
+<div class="rv" data-rv-root data-kind="{{ rv.kind }}" data-id="{{ rv.id }}" data-name="{{ rv.name }}"
+     data-owner="{{ '1' if rv_owner else '' }}" data-limit="{{ rv_limit or '' }}"
+     data-sort="{{ rv_sort }}" data-trip="{{ rv_trip }}" data-stars="{{ rv_stars or '' }}">
+
+  {# ---- Summary: average, star bars (tap a bar to filter), aspect scores ---- #}
+  <div class="rv-summary">
+    <div class="rv-score">
+      <b>{{ '%.1f'|format(rv.rating) }}</b>
+      {{ m.stars(rv.rating) }}
+      <small class="muted">{{ "{:,}".format(rv.count) }} review{{ 's' if rv.count != 1 }}</small>
+    </div>
+    <ul class="rv-bars" aria-label="Rating breakdown">
+      {% for b in rv.bars %}
+      <li><button type="button" class="rv-bar{{ ' on' if rv_stars == b.stars }}" data-rv-param="stars"
+                  data-value="{{ '' if rv_stars == b.stars else b.stars }}"
+                  aria-pressed="{{ 'true' if rv_stars == b.stars else 'false' }}"
+                  aria-label="{{ b.stars }} star: {{ b.percent }}% ({{ '{:,}'.format(b.count) }}). Show only {{ b.stars }}-star reviews">
+        <span>{{ b.stars }}★</span><progress class="bar" value="{{ b.width }}" max="100" aria-hidden="true"></progress><small>{{ b.percent }}%</small></button></li>
+      {% endfor %}
+    </ul>
+  </div>
+  <dl class="rv-aspects">
+    {% for a in rv.aspects %}
+    <div><dt>{{ a.name }}</dt><dd><progress class="bar" value="{{ a.score }}" max="5" aria-hidden="true"></progress><b>{{ '%.1f'|format(a.score) }}</b></dd></div>
+    {% endfor %}
+  </dl>
+
+  {% if rv_owner %}
+    {% if rv.needs_reply %}<p class="rv-alert">{{ m.icon("chat", "inline") }} {{ rv.needs_reply }} low rating{{ 's' if rv.needs_reply != 1 }} without a reply. A quick, polite reply helps future guests.</p>{% endif %}
+  {% elif rv_mine %}
+    <p class="muted small">{{ m.icon("check", "inline") }} You reviewed this place. Your review is marked <b>You</b> below.</p>
+  {% elif state.guest %}
+    <button type="button" class="btn ghost block" data-open="profile">{{ m.icon("user") }} Sign in to write a review</button>
+  {% else %}
+  {# ---- Write a review (traveller) ---- #}
+  <details class="rv-write">
+    <summary class="btn ghost block">{{ m.icon("edit") }} Write a review</summary>
+    <form class="stack" data-rv-form>
+      <fieldset class="star-input">
+        <legend>Your rating</legend>
+        <div class="star-row">
+          {% for i in range(5, 0, -1) %}
+          <input type="radio" id="rvStar{{ i }}" name="stars" value="{{ i }}"><label for="rvStar{{ i }}" title="{{ i }} star{{ 's' if i != 1 }}"><span class="sr-only">{{ i }} star{{ 's' if i != 1 }}</span>★</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label>Who did you travel with?
+        <select name="trip_type">{% for t in rv_trip_types %}<option {{ 'selected' if t == party_type }}>{{ t }}</option>{% endfor %}</select></label>
+      <label>Your review
+        <textarea name="text" rows="3" maxlength="{{ rv_text_max }}" data-count="#rvCount"
+                  placeholder="What should other travellers know? Rooms, food, staff, location…"></textarea>
+        <small class="muted"><span id="rvCount">0</span>/{{ rv_text_max }}</small></label>
+      <p class="form-error" role="alert"></p>
+      <button class="btn primary block" type="submit">Post review</button>
+    </form>
+  </details>
+  {% endif %}
+
+  {# ---- Filters ---- #}
+  <div class="rv-controls">
+    <label class="sr-only" for="rvSort-{{ rv.id }}">Sort reviews</label>
+    <select id="rvSort-{{ rv.id }}" data-rv-param="sort">
+      {% for key, label in rv_sorts.items() %}<option value="{{ key }}" {{ 'selected' if rv_sort == key }}>{{ label }}</option>{% endfor %}
+    </select>
+    <div class="chip-row left" role="group" aria-label="Filter by trip type">
+      <button type="button" class="chip{{ ' on' if not rv_trip }}" data-rv-param="trip" data-value="" aria-pressed="{{ 'false' if rv_trip else 'true' }}">All</button>
+      {% for t in rv_trip_types %}
+      <button type="button" class="chip{{ ' on' if rv_trip == t }}" data-rv-param="trip" data-value="{{ t }}" aria-pressed="{{ 'true' if rv_trip == t else 'false' }}">
+        {{ t }}{% if rv.by_trip[t] %} <small>{{ rv.by_trip[t].avg }}★</small>{% endif %}</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# ---- Review list ---- #}
+  <ol class="rv-list">
+    {% for r in rv_items %}
+    <li class="rv-item{{ ' mine' if r.mine }}">
+      <div class="rv-head">
+        <span class="avatar sm">{{ r.user[:1] }}</span>
+        <span class="grow"><b>{{ r.user }}</b>{% if r.mine %} <span class="tag good">You</span>{% endif %}<br>
+          <small class="muted">{{ r.trip_type }} trip · {{ r.date|nice_date('%d %b %Y') }}</small></span>
+        <span class="stars" aria-label="{{ r.stars }} out of 5">{% for i in range(5) %}<span class="{{ 'on' if i < r.stars }}">★</span>{% endfor %}</span>
+      </div>
+      <p class="rv-text">{{ r.text }}</p>
+      {% if r.reply %}
+      <div class="rv-reply"><b>Response from the owner</b> <small class="muted">· {{ r.reply.date|nice_date('%d %b %Y') }}</small><br>{{ r.reply.text }}</div>
+      {% endif %}
+      <div class="rv-actions">
+        {% if rv_owner %}
+          <button type="button" class="btn tiny ghost" data-rv-reply-toggle="{{ r.id }}">{{ m.icon("chat", "inline") }} {{ 'Edit reply' if r.reply else 'Reply' }}</button>
+        {% elif r.mine %}
+          <button type="button" class="btn tiny ghost danger" data-rv-remove="{{ r.id }}">Delete my review</button>
+        {% else %}
+          <button type="button" class="btn tiny ghost{{ ' on' if r.voted }}" data-rv-helpful="{{ r.id }}" aria-pressed="{{ 'true' if r.voted else 'false' }}">
+            👍 Helpful{% if r.helpful %} · {{ r.helpful }}{% endif %}</button>
+        {% endif %}
+      </div>
+      {% if rv_owner %}
+      <form class="stack rv-reply-form" data-rv-reply-form="{{ r.id }}" hidden>
+        <label>Your public reply<textarea name="text" rows="2" maxlength="400">{{ r.reply.text if r.reply }}</textarea></label>
+        <p class="form-error" role="alert"></p>
+        <div class="row gap">
+          <button class="btn small primary" type="submit">Post reply</button>
+          {% if r.reply %}<button class="btn small ghost danger" type="button" data-rv-reply-delete="{{ r.id }}">Remove reply</button>{% endif %}
+        </div>
+      </form>
+      {% endif %}
+    </li>
+    {% else %}
+    <li class="empty-inline">No written reviews match. Try another filter.</li>
+    {% endfor %}
+  </ol>
+  {% if rv_more %}
+  <button type="button" class="btn ghost block" data-rv-param="limit" data-value="">Show all reviews (+{{ rv_more }})</button>
+  {% endif %}
+  <p class="muted small rv-foot">Showing {{ rv_items|length }} written review{{ 's' if rv_items|length != 1 }} of {{ "{:,}".format(rv.count) }} ratings. Reviews come from travellers and are lightly moderated.</p>
+</div>

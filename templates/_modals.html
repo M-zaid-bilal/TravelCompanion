@@ -124,3 +124,9 @@
     <a class="btn ghost" id="mapExternal" target="_blank" rel="noopener">{{ m.icon("map") }} Open Google Maps</a>
   </div>
 </section>
+
+{# ---------------- Reviews for a stay or restaurant (reviews.py, static/js/reviews.js) ---------------- #}
+<section class="sheet tall" id="modal-reviews" role="dialog" aria-modal="true" aria-labelledby="ttlReviews" hidden>
+  <header class="sheet-head"><h2 id="ttlReviews">{{ m.icon("star") }} <span id="reviewsTitle">Reviews</span></h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <div id="reviewsBody" aria-live="polite"><p class="muted">Loading reviews…</p></div>
+</section>

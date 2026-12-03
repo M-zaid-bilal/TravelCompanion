@@ -117,9 +117,5 @@
   </form>
 </section>
 
-<script>
-  window.OTC_OWNER = {
-    menu: {{ state.menu_items|tojson }},
-    hours: {{ state.operating_hours|tojson }}
-  };
-</script>
+{# Read by static/js/restaurant.js #}
+<div hidden id="owner-data" data-json='{{ {"menu": state.menu_items, "hours": state.operating_hours}|tojson }}'></div>
