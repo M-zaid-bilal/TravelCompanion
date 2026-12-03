@@ -1,0 +1,125 @@
+{% import "_macros.html" as m with context %}
+{# ---------------------------------------------------------------------------
+   Restaurant Owner bottom sheets: hours editor, Promote, menu-level Change
+   Price, per-item change price, and Release Offer.
+--------------------------------------------------------------------------- #}
+
+{# ---------------- Operating hours editor (day by day) ---------------- #}
+<section class="sheet tall" id="modal-hours" role="dialog" aria-modal="true" aria-labelledby="ttlHours" hidden>
+  <header class="sheet-head"><h2 id="ttlHours">Operating hours</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form data-owner-form="hours" class="stack">
+    <fieldset class="range-set">
+      <legend>Set several days at once</legend>
+      <div class="row gap">
+        <select name="rangeFrom" aria-label="From day">{% for d in hours_days %}<option value="{{ loop.index0 }}">{{ d.short }}</option>{% endfor %}</select>
+        <span>to</span>
+        <select name="rangeTo" aria-label="To day">{% for d in hours_days %}<option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == 2 }}>{{ d.short }}</option>{% endfor %}</select>
+        <input type="time" name="rangeOpen" value="09:00" aria-label="Opening time for the range">
+        <input type="time" name="rangeClose" value="17:00" aria-label="Closing time for the range">
+        <button type="button" class="btn tiny ghost" data-hours-range>Apply</button>
+      </div>
+    </fieldset>
+    <table class="hours-table">
+      <thead><tr><th>Day</th><th>Opens</th><th>Closes</th><th>Closed</th></tr></thead>
+      <tbody>
+      {% for d in hours_days %}
+        <tr data-day="{{ d.day }}">
+          <th scope="row">{{ d.day }}</th>
+          <td><input type="time" name="open" value="{{ d.open }}" aria-label="{{ d.day }} opens" {{ 'disabled' if d.closed }}></td>
+          <td><input type="time" name="close" value="{{ d.close }}" aria-label="{{ d.day }} closes" {{ 'disabled' if d.closed }}></td>
+          <td><input type="checkbox" name="closed" {{ 'checked' if d.closed }} aria-label="{{ d.day }} closed"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <small class="muted">A closing time of 12:00 AM means the restaurant stays open until midnight.</small>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Save hours</button>
+  </form>
+</section>
+
+{# ---------------- Promote dishes ---------------- #}
+<section class="sheet tall" id="modal-promote" role="dialog" aria-modal="true" aria-labelledby="ttlPromote" hidden>
+  <header class="sheet-head"><h2 id="ttlPromote">{{ m.icon("sparkle") }} Promote to travellers</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form data-owner-form="promote" class="stack">
+    <p class="muted small">Promoted dishes get a "Promoted" badge on Ali's Kitchen in Search → Dining.</p>
+    <div class="check-list" id="promoteItems">
+      {% for sec in state.menu_items %}{% for it in sec['items'] %}
+      <label class="check"><input type="checkbox" name="item_ids" value="{{ it.id }}" {{ 'disabled' if not it.available }}>
+        {{ it.name }} <small class="muted">{{ sec.name }}{{ ' · sold out' if not it.available }}</small></label>
+      {% endfor %}{% endfor %}
+    </div>
+    <label>Run for
+      <select name="days"><option value="1">1 day</option><option value="3" selected>3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
+    <label>Show to
+      <select name="audience"><option>Travellers to Karachi</option><option>All travellers</option></select></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Start promotion</button>
+  </form>
+</section>
+
+{# ---------------- Menu-level Change Price ---------------- #}
+<section class="sheet" id="modal-bulk" role="dialog" aria-modal="true" aria-labelledby="ttlBulk" hidden>
+  <header class="sheet-head"><h2 id="ttlBulk">Change price</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form data-owner-form="bulk" class="stack">
+    <div class="seg" role="radiogroup" aria-label="Apply to">
+      <label><input type="radio" name="scope" value="selected" checked> Ticked items (<span id="bulkCount">0</span>)</label>
+      <label><input type="radio" name="scope" value="all"> Whole menu</label>
+    </div>
+    <div class="row gap">
+      <label class="grow">Change by
+        <select name="mode"><option value="percent">Percent (%)</option><option value="amount">Amount (PKR)</option></select></label>
+      <label class="grow">Value<input type="number" name="value" value="10" step="1" required></label>
+    </div>
+    <small class="muted">Use a minus sign to lower prices, e.g. -5. New prices are rounded to the nearest PKR 10.</small>
+    <p class="preview" id="bulkPreview"></p>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Apply new prices</button>
+  </form>
+</section>
+
+{# ---------------- Per-item change price ---------------- #}
+<section class="sheet" id="modal-itemprice" role="dialog" aria-modal="true" aria-labelledby="ttlItemPrice" hidden>
+  <header class="sheet-head"><h2 id="ttlItemPrice">Change price</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form data-owner-form="itemprice" class="stack">
+    <input type="hidden" name="item_id">
+    <div id="itemPriceFields" class="stack"></div>
+    <div class="row gap">
+      <button type="button" class="btn tiny ghost" data-nudge="-10">−10%</button>
+      <button type="button" class="btn tiny ghost" data-nudge="-5">−5%</button>
+      <button type="button" class="btn tiny ghost" data-nudge="5">+5%</button>
+      <button type="button" class="btn tiny ghost" data-nudge="10">+10%</button>
+    </div>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Save prices</button>
+  </form>
+</section>
+
+{# ---------------- Release Offer ---------------- #}
+<section class="sheet tall" id="modal-offer" role="dialog" aria-modal="true" aria-labelledby="ttlOffer" hidden>
+  <header class="sheet-head"><h2 id="ttlOffer">{{ m.icon("sparkle") }} Release offer</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form data-owner-form="offer" class="stack">
+    <label>Offer name<input name="title" value="Family Feast Week" maxlength="40" required></label>
+    <label class="range">Discount <output id="offerPctOut">15%</output>
+      <input type="range" name="percent" min="5" max="50" step="5" value="15"></label>
+    <label>Runs for
+      <select name="days"><option value="1">Today only</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
+    <p class="muted small">Items (ticked rows are pre-selected):</p>
+    <div class="check-list" id="offerItems">
+      {% for sec in state.menu_items %}{% for it in sec['items'] %}
+      <label class="check"><input type="checkbox" name="item_ids" value="{{ it.id }}"> {{ it.name }}
+        <small class="muted">from PKR {{ it.tiers[0].price }}</small></label>
+      {% endfor %}{% endfor %}
+    </div>
+    <p class="preview" id="offerPreview"></p>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Release offer</button>
+  </form>
+</section>
+
+<script>
+  window.OTC_OWNER = {
+    menu: {{ state.menu_items|tojson }},
+    hours: {{ state.operating_hours|tojson }}
+  };
+</script>

@@ -925,6 +925,9 @@
     }
   }
 
+  // Shared helpers for the owner-side scripts (restaurant.js, hotel.js)
+  window.OTCApp = { api, toast, openModal, closeModal, reload, announce, setBadge, fmtDay };
+
   startClock();
   restoreAfterReload();
   if (OTC.view === "itinerary" || OTC.view === "shared") initItinerary();

@@ -81,9 +81,19 @@
         <input type="range" name="max_price" min="2000" max="{{ ceiling }}" step="1000" value="{{ max_price }}" data-output="#maxOut"></label>
     </form>
     {% for s in stays %}
-    <article class="card stay">
+    {% set is_partner = s.id == partner_hotel_id and hotel_live %}
+    <article class="card stay{{ ' partner' if is_partner }}">
       <div class="grow">
         <b>{{ s.name }}</b> <span class="tag">{{ s.type|capitalize }}</span><br>
+        {% if is_partner %}
+        {# Live data from the Hotel Owner Dashboard (Daily Rates Controls + Room Status) #}
+        <div class="partner-line">
+          <span class="tag good">Live rate</span>
+          {% if hotel_live.sold_out %}<span class="tag offer">Sold out for these dates</span>
+          {% else %}<span class="tag hot">{{ hotel_live.rooms_left }} Standard room{{ 's' if hotel_live.rooms_left != 1 }} left</span>{% endif %}
+          {% if hotel_live.rate != hotel_live.base %}<span class="tag">Base {{ hotel_live.base|pkr }}</span>{% endif %}
+        </div>
+        {% endif %}
         {{ m.stars(s.rating) }} <small class="muted">({{ "{:,}".format(s.reviews) }} reviews)</small><br>
         <small>{{ m.icon("pin", "inline") }} {{ s.spot_km }} km to <b>{{ s.nearest_spot }}</b></small>
         <div class="amen">{% for a in s.amenities %}<span>{{ a }}</span>{% endfor %}</div>
@@ -92,7 +102,7 @@
         <b class="price">{{ s.price|pkr }}</b><small class="muted">per night</small>
         <small>{{ s.total|pkr }} for {{ state.nights() or 1 }}n × {{ s.rooms }} room{{ 's' if s.rooms != 1 }}</small>
         <button class="btn small ghost" data-add="stay" data-id="{{ s.id }}">{{ m.icon("plus") }} Save</button>
-        <button class="btn small primary" data-add="stay" data-id="{{ s.id }}" data-prebook="1">Pre-book</button>
+        <button class="btn small primary" data-add="stay" data-id="{{ s.id }}" data-prebook="1" {{ 'disabled' if is_partner and hotel_live.sold_out }}>Pre-book</button>
       </div>
     </article>
     {% else %}
@@ -107,16 +117,31 @@
       {% for c in cuisines %}<a class="chip{{ ' on' if cuisine == c }}" href="?tab=dining&amp;cuisine={{ c|urlencode }}">{{ c }}</a>{% endfor %}
     </div>
     {% for d in dining %}
-    <article class="card">
+    {% set is_partner = d.id == partner_restaurant_id and restaurant_live %}
+    <article class="card{{ ' partner' if is_partner }}">
       <div class="grow">
         <b>{{ d.name }}</b> <span class="tag">{{ d.cuisine }}</span><br>
         {{ m.stars(d.rating) }}<br>
+        {% if is_partner %}
+        {# Live data from the Restaurant Owner side (hours, prices, promotions, offers, sold out) #}
+        <small class="muted">Today {{ restaurant_live.today_hours }} · {{ d.km }} km from centre</small><br>
+        <small>Biryani from
+          {% if restaurant_live.biryani_from != restaurant_live.biryani_was %}<span class="was">{{ restaurant_live.biryani_was|pkr }}</span>{% endif %}
+          <b>{{ restaurant_live.biryani_from|pkr }}</b></small>
+        <div class="partner-line">
+          {% for name in restaurant_live.promoted %}<span class="tag hot">Promoted: {{ name }}</span>{% endfor %}
+          {% for o in restaurant_live.offers %}<span class="tag offer">{{ o.title }} · {{ o.percent }}% off {{ o.item_names|join(', ') }}</span>{% endfor %}
+          {% if restaurant_live.sold_out %}<span class="tag">Sold out today: {{ restaurant_live.sold_out|join(', ') }}</span>{% endif %}
+        </div>
+        {% else %}
         <small class="muted">{{ d.timings }} · {{ d.km }} km from centre</small><br>
         <small>Must try: <b>{{ d.must_try }}</b></small>
+        {% endif %}
       </div>
       <div class="price-col">
         <b class="price">{{ d.price_for_two|pkr }}</b><small class="muted">for two</small>
         <button class="btn small primary" data-add="dining" data-id="{{ d.id }}">{{ m.icon("plus") }} Add</button>
+        {% if is_partner %}<button class="btn small ghost" data-book-open>{{ m.icon("calendar") }} Book table</button>{% endif %}
       </div>
     </article>
     {% else %}
@@ -147,6 +172,28 @@
 {% endif %}
 {% endblock %}
 
+{% block extra_modals %}
+{% if restaurant_live %}
+{# Traveller books a table at Ali's Kitchen -> appears in the owner's Current Bookings + live alert #}
+<section class="sheet" id="modal-book" role="dialog" aria-modal="true" aria-labelledby="ttlBook" hidden>
+  <header class="sheet-head"><h2 id="ttlBook">Book a table · Ali's Kitchen</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form data-owner-form="book" class="stack">
+    <p class="muted small">Open today: {{ restaurant_live.today_hours }}. The restaurant confirms your booking.</p>
+    <label>Name<input name="name" value="{{ state.profile.name }}" required></label>
+    <label>Mobile<input name="phone" value="{{ state.profile.phone }}" required></label>
+    <div class="row gap">
+      <label class="grow">People<input type="number" name="party" min="1" max="20" value="{{ state.adults + state.children_under_10 }}"></label>
+      <label class="grow">Date<input type="date" name="date" value="{{ now.strftime('%Y-%m-%d') }}" min="{{ now.strftime('%Y-%m-%d') }}"></label>
+      <label class="grow">Time<input type="time" name="time" value="13:00"></label>
+    </div>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Request booking</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block page_scripts %}<script src="{{ url_for('static', filename='js/restaurant.js') }}"></script>{% endblock %}
+
 {% block notes %}
 <ul class="notes">
   <li>Fares are two-way PKR estimates for your whole group (children under 10 get a discount).</li>
@@ -154,5 +201,6 @@
   <li>Every <b>Add</b> / <b>Pre-book</b> button puts the item into the itinerary (watch the badge).</li>
   <li>Open a sight's reviews to read what other travellers said.</li>
   <li>Turn on <b>Simulate offline</b> to see how search behaves without internet.</li>
+  <li><b>Partner listings</b>: Margalla View Hotel (Islamabad) shows the live rate and rooms left from the Hotel Owner side; Ali's Kitchen (Karachi) shows promotions, offers and a <b>Book table</b> button that feeds the Restaurant Owner side.</li>
 </ul>
 {% endblock %}

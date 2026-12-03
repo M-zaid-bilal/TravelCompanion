@@ -12,18 +12,22 @@ Run:
 """
 
 import datetime as dt
-import functools
 import json
 import os
 import re
 import uuid
 
-from flask import (Flask, Response, abort, jsonify, redirect, render_template, request, session,
-                   url_for)
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 
+import restaurant_service
 import services
+from helpers import current_state, fail, needs_account, needs_network, ok, payload
 from mock_data import CITIES, TRENDING, all_dining, all_sights, all_stays
-from state import create_share_token, get_state, reset_state, state_for_token
+from state import create_share_token, reset_state, state_for_token
+from views.restaurant_dashboard import bp as restaurant_dashboard_bp
+from views.restaurant_menu import bp as restaurant_menu_bp
+from views.hotel_dashboard import bp as hotel_dashboard_bp
+import hotel_service
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("OTC_SECRET", "dev-only-secret-change-me")
@@ -31,49 +35,15 @@ app.secret_key = os.environ.get("OTC_SECRET", "dev-only-secret-change-me")
 app.jinja_env.filters["pkr"] = services.pkr
 app.jinja_env.filters["nice_date"] = services.nice_date
 app.jinja_env.filters["slash_date"] = services.slash_date
+app.jinja_env.filters["ampm"] = restaurant_service.ampm
+app.jinja_env.filters["discount"] = restaurant_service.discounted
 
-LEG_COLOURS = 6  # number of colour classes defined in app.css (.leg-0 ... .leg-5)
+# Restaurant Owner (Vendor) screens live in their own blueprints (views/)
+app.register_blueprint(restaurant_dashboard_bp)
+app.register_blueprint(restaurant_menu_bp)
+app.register_blueprint(hotel_dashboard_bp)
 
-
-# ---------------------------------------------------------------------------
-# Session helpers
-# ---------------------------------------------------------------------------
-def current_state():
-    if "sid" not in session:
-        session["sid"] = uuid.uuid4().hex
-    return get_state(session["sid"])
-
-
-def payload():
-    return request.get_json(silent=True) or {}
-
-
-def ok(**extra):
-    return jsonify({"ok": True, **extra})
-
-
-def fail(message, status=400, **extra):
-    return jsonify({"ok": False, "error": message, **extra}), status
-
-
-def needs_network(view):
-    """NFR4: when the user is offline only cached/saved data is available."""
-    @functools.wraps(view)
-    def wrapper(*args, **kwargs):
-        if current_state().offline_mode:
-            return fail("You are offline. This needs an internet connection; your saved itinerary is still available.", 503)
-        return view(*args, **kwargs)
-    return wrapper
-
-
-def needs_account(view):
-    """FR9: guests can browse, but sharing / inviting / syncing needs sign-in."""
-    @functools.wraps(view)
-    def wrapper(*args, **kwargs):
-        if current_state().guest:
-            return fail("Please sign in to use this feature. Guests can browse only.", 401, needs_signin=True)
-        return view(*args, **kwargs)
-    return wrapper
+LEG_COLOURS = 6  # number of colour classes defined in app.css (.lc-0 ... .lc-5)
 
 
 @app.context_processor
@@ -85,7 +55,34 @@ def inject_globals():
         "city_list": services.search_cities(""),
         "now": dt.datetime.now(),
         "itinerary_count": state.item_count(),
+        "owner_view": owner_side(),
+        "restaurant": state.restaurant_profile,
     }
+
+
+CUSTOMER_PAGES = {"mega", "minimal", "results", "itinerary"}
+
+
+def owner_side():
+    """'restaurant', 'hotel' or '' depending on which blueprint served the page."""
+    endpoint = str(request.endpoint or "")
+    if endpoint.startswith("restaurant_"):
+        return "restaurant"
+    if endpoint.startswith("hotel_"):
+        return "hotel"
+    return ""
+
+
+@app.before_request
+def track_role():
+    """Remember which side (customer / restaurant) the user last looked at."""
+    endpoint = request.endpoint or ""
+    if endpoint in CUSTOMER_PAGES:
+        current_state().active_role = "customer"
+    elif endpoint in ("restaurant_dashboard.dashboard", "restaurant_menu.menu"):
+        current_state().active_role = "restaurant"
+    elif endpoint == "hotel_dashboard.dashboard":
+        current_state().active_role = "hotel"
 
 
 def trending_sections(order_key):
@@ -100,7 +97,12 @@ def trending_sections(order_key):
 # ---------------------------------------------------------------------------
 @app.route("/")
 def index():
-    return redirect(url_for(current_state().last_home))
+    state = current_state()
+    if state.active_role == "restaurant":
+        return redirect(url_for("restaurant_dashboard.dashboard"))
+    if state.active_role == "hotel":
+        return redirect(url_for("hotel_dashboard.dashboard"))
+    return redirect(url_for(state.last_home))
 
 
 @app.route("/mega")
@@ -132,10 +134,18 @@ def results():
            "min_rating": min_rating, "max_price": max_price, "ceiling": ceiling,
            "sorts": services.STAY_SORTS, "trending": trending_sections("rank")}
     if state.to_city and not state.offline_mode:
+        # Partner listings managed on the owner side (live rate, rooms left, offers, promotions)
+        hotel_live = hotel_service.customer_summary(state) if state.to_city == state.hotel_profile["city"] else None
+        overrides = {state.hotel_profile["id"]: hotel_live["rate"]} if hotel_live else None
         ctx.update(
+            hotel_live=hotel_live,
+            partner_hotel_id=state.hotel_profile["id"],
+            restaurant_live=restaurant_service.customer_summary(state) if state.to_city == state.restaurant_profile["city"] else None,
+            partner_restaurant_id=state.restaurant_profile["id"],
             fares=services.estimate_fares(state.from_city, state.to_city, state.adults, state.children_under_10),
             distance=services.distance_km(state.from_city, state.to_city) if state.from_city else 0,
-            stays=services.filter_stays(state.to_city, state.nights(), state.adults, sort, max_price, min_rating, stay_type),
+            stays=services.filter_stays(state.to_city, state.nights(), state.adults, sort, max_price, min_rating, stay_type,
+                                        price_overrides=overrides),
             dining=services.filter_dining(state.to_city, cuisine),
             cuisines=services.cuisines(state.to_city),
             sights=services.sights_for(state.to_city),
@@ -274,7 +284,18 @@ def api_itinerary_add():
     data = payload()
     kind, item_id = data.get("type"), data.get("id")
     if kind == "stay":
+        hotel_booking = None
+        if item_id == state.hotel_profile["id"] and data.get("prebook"):
+            # Partner hotel: the pre-booking goes to the Hotel Owner's Incoming Booking Alerts
+            if state.offline_mode:
+                return fail("You are offline.", 503)
+            hotel_booking = state.add_hotel_booking(state.profile["name"], state.profile["phone"], "standard",
+                                                    state.start_date, max(1, state.nights()))
+            if not hotel_booking:
+                return fail("Margalla View Hotel has no Standard rooms left for these dates.")
         block, error = state.add_stay(item_id, prebook=bool(data.get("prebook")))
+        if hotel_booking and not error:
+            block["stay"]["name"] = f"{block['stay']['name']} · Rm {hotel_booking['room']}"
         msg = None if error else (f"Pre-booked {block['stay']['name']} (pay at hotel)" if data.get("prebook")
                                   else f"{block['stay']['name']} saved to itinerary")
     elif kind == "dining":

@@ -1,6 +1,6 @@
-# Our Travel Companion v1.0.0 — Customer Interaction Specification
+# Our Travel Companion v1.0.0 — Interaction Specification
 
-Scope: Customer (Traveler) flow only. Hotel Owner, Restaurant Owner and Admin screens are out of scope for this prototype.
+Scope: Customer (Traveler) flow (sections 1–6), Restaurant Owner / Vendor (sections 7–8), Hotel Owner (section 9) and the links between them (section 10). Admin screens are out of scope.
 Each row lists the control, what the user does, what the system does (state change + visible feedback), and the PRD requirement it traces to.
 
 State keys referred to below live in `state.py → TripState`: `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`, plus `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`.
@@ -79,6 +79,71 @@ State keys referred to below live in `state.py → TripState`: `start_date`, `en
 | 6.1 | Guest | Profile → *Sign out (guest)* | Browsing, search and adding to the itinerary still work. Share, Invite, Calendar and Change Password show "Sign in to use this" and open Profile. | FR9 |
 | 6.2 | Offline | Prototype bar → *Simulate offline* | Offline banner; Results shows the offline empty state; Share / Invite / Calendar / Password / fare add return "You are offline". The itinerary stays fully viewable. | NFR4 |
 | 6.3 | Reset | Prototype bar | *Reset sample trip* restores the sketch's itinerary; *Start empty trip* clears it. | — |
+
+## 7. Restaurant Owner · Clean Restaurant Dashboard (`/restaurant`)
+
+Restaurant: **Ali's Kitchen, Clifton, Karachi** (owner Ali). "Clean Restaurant" is the name of the layout, not the restaurant.
+State keys: `active_role`, `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `popular_dishes`, `active_promotions`, `booking_notification_visible`.
+
+| # | Control | User action | System response / state change | Req. |
+|---|---------|-------------|--------------------------------|------|
+| 7.1 | Greeting "Hi Ali," + top-right box | Tap *Menu Mgmt* / *Promote* / *Manage Reservations* | Opens Menu Management, opens the Promote sheet, or scrolls to Current Bookings. | — |
+| 7.2 | Op Hours + **Edit** | Tap Edit | Day-by-day editor (opens / closes / closed per day). *Set several days at once* fills a range, e.g. Mon–Wed 10am–5pm. Save validates times and updates `operating_hours`; the summary regroups days with the same hours ("Mon–Wed: 10am – 5pm"). 12:00 AM closing = midnight. | Owner story: show and update timings |
+| 7.3 | Recent Orders table | View | Order ID, time, itemised details with quantities, bill and status. Cancelled orders are struck through with a red *Cancelled* chip. | — |
+| 7.4 | Popular Dishes · **Promote** / **Promo** | Tap | Promote sheet (pre-ticked dishes, 1/3/7/14 days, audience). Creates an active promotion: dish gets a *Promoted* badge, a *Live* line with **Stop** appears, travellers see "Promoted: …" on the Dining card. Sold-out dishes can't be promoted. | Owner story: promote most-viewed dishes |
+| 7.5 | Current Bookings · **Confirm all bookings** | Tap | Every *Pending* booking becomes *Confirmed*; button turns into a disabled *All confirmed*; toast reports how many changed. | — |
+| 7.6 | Booking row · Confirm / Decline | Tap | Changes that booking only. Bookings outside the day's opening hours show a ⚠ warning (the sample 8am booking on a 9am day). | — |
+| 7.7 | **Preview as traveller** | Tap | Sets a trip to Karachi and opens Search → Dining so the owner sees their live card. | — |
+
+## 8. Restaurant Owner · Menu Management (`/restaurant/menu`)
+
+State keys: `menu_items`, `active_offers`, `active_promotions`, `booking_notification_visible`.
+Wireframe notes (also in code comments): the Menu Management dialog is drawn **expanded**, so prices are edited **inline**; each product has its own compact **change price** button, and the menu as a whole has **Change Price** and **Promote**.
+
+| # | Control | User action | System response / state change | Req. |
+|---|---------|-------------|--------------------------------|------|
+| 8.1 | Operating Hours box + Edit | Tap Edit | Same editor as 7.2. Today's row is highlighted. | — |
+| 8.2 | Live booking alert ("XYZ booked a table of 2 …") | **Hide Notification** / **Show booking alert** / **Manage Bookings** | Toggles `booking_notification_visible` (kept after reload). Manage Bookings opens the dashboard at Current Bookings. A new traveller booking shows the alert again. | Owner story: booking notifications |
+| 8.3 | Most Popular Dishes · Promote | Tap | Same as 7.4. | — |
+| 8.4 | Inline price fields (Single / Family, 6 Pcs / 12 Pcs, Single / Double / Family) | Type a price, press Enter or leave the field | Saved straight away; field flashes green; toast "Biryani (Single): PKR 300 → PKR 320". Invalid prices (below PKR 10 or above 50,000) flash red and revert. | Owner story: update menu |
+| 8.5 | Row ✎ (per-item change price) | Tap | Sheet with every portion of that dish plus −10% / −5% / +5% / +10% nudges; Save updates all portions. | — |
+| 8.6 | Row tick box | Tick | Selects the row for menu-level actions; the "n ticked" counter updates; *Tick all* / *Clear*. | — |
+| 8.7 | Row **Available** switch | Toggle | Marks the dish available or sold out (name struck through). Travellers see "Sold out today: …". | — |
+| 8.8 | Top bar **Change Price** | Tap → choose scope, % or PKR, value | Preview of new prices; applies to ticked rows or the whole menu; prices rounded to PKR 10. | — |
+| 8.9 | Top bar **Promote** | Tap | Promote sheet with the ticked rows pre-selected (asks to tick first if none). | — |
+| 8.10 | **More** | Tap | Reveals *Fish & Grill* (Fish Fry, Steamy Kebab) and *Beverages* (Cold drink, Shake). | NFR8 |
+| 8.11 | **Release Offer** | Tap → name, 5–50% slider, duration, items | Live preview of discounted prices. Creates an active offer: rows show "−15%" and the price after the offer; travellers see the offer on the Dining card and the discounted Biryani price. **End** stops it. | Owner story: attract travellers |
+
+## 9. Hotel Owner Dashboard (`/hotel`)
+
+Hotel: **Margalla View Hotel, F-7, Islamabad** (owner Sana Malik), 24 rooms (10 Standard, 8 Deluxe, 6 Suite).
+The sketch shows $ rates; the app is PKR-based, so $120 / $180 / $260 became PKR 12,000 / 18,000 / 26,000 and the ±$10 steps became ±PKR 500.
+State keys: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`.
+
+| # | Control | User action | System response / state change | Req. |
+|---|---------|-------------|--------------------------------|------|
+| 9.1 | Tabs **Dashboard · Rooms · Calendar** | Tap | Switches section (also in the bottom navigation). | — |
+| 9.2 | 🔔 with count | Tap | Sheet with every booking (pending ones can be accepted / declined; others show their status). Count = pending bookings. | Hotel story: notifications for new bookings |
+| 9.3 | Profile icon | Tap | Hotel profile and **Preview as traveller** (sets a trip to Islamabad and opens Search → Stays). | — |
+| 9.4 | Real-Time Occupancy | View / *overview ›* | Bar and "75% (18 of 24 rooms)", free and closed counts, per-type bars. Updates whenever a room changes. *overview ›* opens Rooms. | Hotel story: real-time status |
+| 9.5 | Incoming Booking Alerts | ✓ / ✕ / **View** / *view all ›* | ✓ confirms (room becomes Booked if the stay starts today), ✕ declines (a held room is released), View shows guest, phone, room, dates, nights, total at the current rates. Handled bookings can't be decided twice. | Hotel story: confirm quickly |
+| 9.6 | Daily Rates Controls · **Date ▾** | Pick one of the next 14 days | Loads the saved rates for that date. | FR7 |
+| 9.7 | −500 / rate / +500 per room type | Tap or type | Draft changes are highlighted until applied. | — |
+| 9.8 | **Apply Rates** | Tap | Validated (PKR 1,000–500,000; Standard < Deluxe < Suite). Saves a per-date override (marked *custom*). Travellers see the new Standard rate for that start date. | Hotel story: avoid overbooking / pricing |
+| 9.9 | **Reset** | Tap | Removes that date's overrides; base rates return. | — |
+| 9.10 | Room Status cards | ON/OFF switch on a free room | ON = open for sale, OFF = closed (not sold to travellers). Booked rooms show 🔒 and can't be closed. | Hotel story: avoid overbooking |
+| 9.11 | Room card › | Tap | Room sheet: status, next booking; actions depend on status (Walk-in, Check out guest, Close for maintenance, Mark available). | — |
+| 9.12 | Rooms tab | Filter chips + type | All 24 rooms filtered by Available / Occupied / Closed and room type. | — |
+| 9.13 | Calendar tab | Tap a day | Next 14 days with arrivals, confirmed guests in house and the rates per type (custom rates highlighted); tapping a day opens Daily Rates for it. | FR7 |
+
+## 10. Links between the Traveller and Owner sides
+
+| # | Traveller does | Owner sees |
+|---|----------------|-----------|
+| 10.1 | Search → Dining in Karachi | Ali's Kitchen card shows today's hours (from `operating_hours`), live Biryani price (with any offer), *Promoted* dishes, offers and sold-out dishes. |
+| 10.2 | **Book table** on Ali's Kitchen | Must be inside that day's opening hours. Creates a *Pending* booking in Current Bookings and re-opens the live alert in Menu Mgmt. |
+| 10.3 | Search → Stays in Islamabad | Margalla View Hotel shows *Live rate* (Daily Rates for the trip's start date) and Standard rooms left for the trip dates (*Sold out* disables Pre-book). |
+| 10.4 | **Pre-book** Margalla View Hotel | A free Standard room is assigned; a *Pending* alert appears in Incoming Booking Alerts (room *Held* if the stay starts today) and the bell count goes up. |
 
 ---
 
@@ -206,4 +271,72 @@ flowchart TD
     Online -->|no| Do["Perform action, update state, toast"]
     Online -->|yes, needs network| Block["Toast: you are offline<br/>saved itinerary still available"]
     Online -->|yes, itinerary view| Cached["Show cached blocks"]
+```
+
+### Restaurant owner flow
+How Ali moves between the Clean Restaurant Dashboard, Menu Management and the sheets, and what reaches travellers.
+
+```mermaid
+flowchart TD
+    Dash["Clean Restaurant Dashboard<br/>Hi Ali"] -->|Edit| Hours["Hours editor<br/>day by day or range"]
+    Menu["Menu Management<br/>expanded dialog"] -->|Edit| Hours
+    Hours -->|Save| Summary["Grouped summary<br/>Mon–Wed: 10am – 5pm"]
+    Dash -->|Menu Mgmt| Menu
+    Dash -->|Promote or Promo| Promote["Promote sheet<br/>dishes, days, audience"]
+    Menu -->|Promote| Promote
+    Dash -->|Confirm all bookings| Confirmed["Pending → Confirmed"]
+    Dash -->|Manage Reservations| Bookings["Current Bookings<br/>confirm or decline one"]
+    Menu -->|type in a price cell| Inline["Inline save + green flash"]
+    Menu -->|row pencil| ItemPrice["Change price of one dish"]
+    Menu -->|tick rows + Change Price| Bulk["Change by % or PKR"]
+    Menu -->|tick rows + Release Offer| Offer["Offer: name, %, days"]
+    Menu -->|Hide Notification| Alert["Booking alert hidden<br/>Show booking alert restores"]
+    Promote --> Traveller["Traveller Dining card<br/>Promoted, offers, price, hours"]
+    Offer --> Traveller
+    Inline --> Traveller
+    Summary --> Traveller
+```
+
+### Traveller booking reaches the owners
+Sequence for a traveller booking a table at Ali's Kitchen and pre-booking Margalla View Hotel.
+
+```mermaid
+sequenceDiagram
+    actor T as Traveller
+    participant UI as Browser
+    participant F as Flask (blueprints)
+    participant S as state.py
+    actor R as Restaurant owner
+    actor H as Hotel owner
+    T->>UI: Dining, Ali's Kitchen, Book table 4 people at 3:30pm
+    UI->>F: POST /api/restaurant/book
+    F->>S: check opening hours, add_booking (Pending)
+    F-->>UI: Table requested
+    R->>F: GET /restaurant/menu
+    F-->>R: Live alert "Guest booked a table of 4"
+    R->>F: POST /api/restaurant/bookings/confirm-all
+    T->>UI: Stays, Margalla View Hotel, Pre-book
+    UI->>F: POST /api/itinerary/add (stay, prebook)
+    F->>S: add_hotel_booking assigns a free Standard room
+    F-->>UI: Pre-booked, Rm 108
+    H->>F: GET /hotel
+    F-->>H: Bell count +1, new Incoming Booking Alert
+    H->>F: POST /api/hotel/bookings/decide (accept)
+    F->>S: Confirmed, room Booked (online)
+```
+
+### Hotel room states
+How one room changes status from the Room Status cards, booking alerts and the room sheet.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Available
+    Available --> Closed: switch OFF / close for maintenance
+    Closed --> Available: switch ON / mark available
+    Available --> Held: traveller pre-books for today
+    Held --> BookedOnline: owner accepts alert
+    Held --> Available: owner declines alert
+    Available --> Booked: walk-in
+    Booked --> Available: check out guest
+    BookedOnline --> Available: check out guest
 ```

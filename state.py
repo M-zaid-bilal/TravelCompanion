@@ -16,7 +16,11 @@ import secrets
 import uuid
 from dataclasses import dataclass, field
 
-from mock_data import CITIES, DEFAULT_PROFILE, all_dining, all_sights, all_stays, trending_by_id
+import restaurant_service as rs
+import hotel_service as hs
+from mock_data import (CITIES, CURRENT_BOOKINGS, DEFAULT_PROFILE, HOTEL_BOOKINGS, HOTEL_PROFILE, HOTEL_ROOMS, MENU,
+                       OPERATING_HOURS, POPULAR_DISHES, RECENT_ORDERS, RESTAURANT_PROFILE, ROOM_TYPES, all_dining,
+                       all_sights, all_stays, trending_by_id)
 
 ISO = "%Y-%m-%d"
 
@@ -96,6 +100,21 @@ def seed_itinerary():
     }
 
 
+def seed_bookings():
+    """Sample bookings are all for today so the dashboard always looks current."""
+    today = dt.date.today().isoformat()
+    return [dict(b, date=today) for b in copy.deepcopy(CURRENT_BOOKINGS)]
+
+
+def seed_hotel_bookings():
+    """Sample hotel bookings are placed relative to today (the sketch shows Dec 3 and Dec 4-6)."""
+    out = []
+    for b in copy.deepcopy(HOTEL_BOOKINGS):
+        b["start"] = (dt.date.today() + dt.timedelta(days=b.pop("start_offset"))).isoformat()
+        out.append(b)
+    return out
+
+
 def empty_itinerary():
     return {"title": "Travel Itinerary", "blocks": []}
 
@@ -127,6 +146,27 @@ class TripState:
     share_token: str = ""
     invites: list = field(default_factory=list)
     last_home: str = "minimal"
+
+    # ----- Restaurant Owner (Vendor) side ----------------------------------
+    active_role: str = "customer"                      # "customer" or "restaurant"
+    restaurant_profile: dict = field(default_factory=lambda: dict(RESTAURANT_PROFILE))
+    operating_hours: list = field(default_factory=lambda: copy.deepcopy(OPERATING_HOURS))
+    recent_orders: list = field(default_factory=lambda: copy.deepcopy(RECENT_ORDERS))
+    current_bookings: list = field(default_factory=seed_bookings)
+    menu_items: list = field(default_factory=lambda: copy.deepcopy(MENU))
+    popular_dishes: list = field(default_factory=lambda: copy.deepcopy(POPULAR_DISHES))
+    active_offers: list = field(default_factory=list)
+    active_promotions: list = field(default_factory=list)
+    booking_notification_visible: bool = True
+    booking_notification_id: str = "bk-3"             # booking shown in the live alert card
+
+    # ----- Hotel Owner side -------------------------------------------------
+    hotel_profile: dict = field(default_factory=lambda: dict(HOTEL_PROFILE))
+    hotel_rooms: list = field(default_factory=lambda: copy.deepcopy(HOTEL_ROOMS))
+    room_rates: dict = field(default_factory=lambda: {t["id"]: t["base_rate"] for t in ROOM_TYPES})
+    daily_rates: dict = field(default_factory=dict)    # {"2026-12-05": {"standard": 13000, ...}}
+    hotel_bookings: list = field(default_factory=seed_hotel_bookings)
+    hotel_rate_date: str = field(default_factory=lambda: dt.date.today().isoformat())
 
     # ----- read helpers -----------------------------------------------------
     @property
@@ -307,6 +347,159 @@ class TripState:
             b["offline"] = not b["offline"]
             return b["offline"]
         return False
+
+
+    # ======================================================================
+    # Restaurant Owner (Vendor) operations
+    # ======================================================================
+    def find_menu_item(self, item_id):
+        for section in self.menu_items:
+            for item in section["items"]:
+                if item["id"] == item_id:
+                    return item
+        return None
+
+    def find_booking(self, booking_id):
+        return next((b for b in self.current_bookings if b["id"] == booking_id), None)
+
+    def notification_booking(self):
+        return self.find_booking(self.booking_notification_id)
+
+    def update_hours(self, hours):
+        error = rs.validate_hours(hours)
+        if error:
+            return error
+        self.operating_hours = [
+            {"day": d["day"], "open": d.get("open", "09:00"), "close": d.get("close", "17:00"), "closed": bool(d.get("closed"))}
+            for d in hours]
+        return None
+
+    def confirm_all_bookings(self):
+        changed = 0
+        for b in self.current_bookings:
+            if b["status"] == "Pending":
+                b["status"] = "Confirmed"
+                changed += 1
+        return changed
+
+    def set_booking_status(self, booking_id, status):
+        booking = self.find_booking(booking_id)
+        if booking:
+            booking["status"] = status
+        return booking
+
+    def add_booking(self, name, party, phone, date, time, source="App"):
+        """A traveller booked a table: add it and raise the live alert on the owner side."""
+        booking = {"id": new_id("bk"), "name": name, "party": party, "phone": phone,
+                   "date": date, "time": time, "status": "Pending", "source": source}
+        self.current_bookings.append(booking)
+        self.current_bookings.sort(key=lambda b: (b["date"], b["time"]))
+        self.booking_notification_id = booking["id"]
+        self.booking_notification_visible = True
+        return booking
+
+    def promote(self, item_ids, days, audience):
+        promotion = {"id": new_id("pr"), "item_ids": list(item_ids), "days": days, "audience": audience,
+                     "until": (dt.date.today() + dt.timedelta(days=days - 1)).isoformat(), "status": "Active"}
+        self.active_promotions.append(promotion)
+        return promotion
+
+    def end_promotion(self, promotion_id):
+        for p in self.active_promotions:
+            if p["id"] == promotion_id:
+                p["status"] = "Ended"
+
+    def set_price(self, item_id, tier_index, price):
+        item = self.find_menu_item(item_id)
+        if not item or not (0 <= tier_index < len(item["tiers"])):
+            return None
+        old = item["tiers"][tier_index]["price"]
+        item["tiers"][tier_index]["price"] = price
+        return old
+
+    def bulk_change_price(self, item_ids, mode, value):
+        changed = []
+        for item_id in item_ids:
+            item = self.find_menu_item(item_id)
+            if not item:
+                continue
+            for tier in item["tiers"]:
+                tier["price"] = rs.adjust_price(tier["price"], mode, value)
+            changed.append(item["name"])
+        return changed
+
+    def set_availability(self, item_id, available):
+        item = self.find_menu_item(item_id)
+        if item:
+            item["available"] = bool(available)
+        return item
+
+    def release_offer(self, title, percent, item_ids, days):
+        offer = {"id": new_id("of"), "title": title, "percent": percent, "item_ids": list(item_ids),
+                 "until": (dt.date.today() + dt.timedelta(days=days - 1)).isoformat(), "status": "Active"}
+        self.active_offers.append(offer)
+        return offer
+
+    def end_offer(self, offer_id):
+        for o in self.active_offers:
+            if o["id"] == offer_id:
+                o["status"] = "Ended"
+
+    # ======================================================================
+    # Hotel Owner operations
+    # ======================================================================
+    def find_room(self, number):
+        return next((r for r in self.hotel_rooms if r["number"] == number), None)
+
+    def find_hotel_booking(self, booking_id):
+        return next((b for b in self.hotel_bookings if b["id"] == booking_id), None)
+
+    def apply_rates(self, date_iso, rates):
+        """Daily Rates Controls -> Apply Rates for one date (or a base rate change)."""
+        day = self.daily_rates.setdefault(date_iso, {})
+        for type_id, rate in rates.items():
+            if rate == self.room_rates[type_id]:
+                day.pop(type_id, None)          # same as base rate: no override needed
+            else:
+                day[type_id] = rate
+        if not day:
+            self.daily_rates.pop(date_iso, None)
+
+    def reset_rates(self, date_iso):
+        self.daily_rates.pop(date_iso, None)
+
+    def set_room_status(self, number, status):
+        room = self.find_room(number)
+        if room:
+            room["status"] = status
+        return room
+
+    def decide_hotel_booking(self, booking_id, accept):
+        booking = self.find_hotel_booking(booking_id)
+        if not booking or booking["status"] != "Pending":
+            return booking
+        booking["status"] = "Confirmed" if accept else "Declined"
+        room = self.find_room(booking["room"])
+        if room and hs.covers_today(booking):
+            if accept:
+                room["status"] = "booked_online" if booking["source"] == "Online" else "booked"
+            elif room["status"] == "held":
+                room["status"] = "available"
+        return booking
+
+    def add_hotel_booking(self, guest, phone, type_id, start_iso, nights, source="Online"):
+        """Traveller pre-booked Margalla View Hotel from Customer -> Stays."""
+        start = dt.date.fromisoformat(start_iso)
+        rooms = hs.free_rooms(self, type_id, start, start + dt.timedelta(days=nights))
+        if not rooms:
+            return None
+        room = rooms[0]
+        booking = {"id": new_id("hb"), "guest": guest, "room": room["number"], "type": type_id,
+                   "start": start_iso, "nights": nights, "phone": phone, "status": "Pending", "source": source}
+        self.hotel_bookings.insert(0, booking)
+        if hs.covers_today(booking):
+            room["status"] = "held"
+        return booking
 
 
 # ---------------------------------------------------------------------------

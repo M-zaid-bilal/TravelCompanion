@@ -82,6 +82,9 @@ def _stay(sid, name, stype, price, rating, reviews, spot, spot_km, amenities):
 
 STAYS = {
     "islamabad": [
+        # Margalla View Hotel is the hotel managed on the Hotel Owner side.
+        # Its nightly price and rooms left come live from TripState.
+        _stay("isb-margalla", "Margalla View Hotel", "hotel", 12000, 4.4, 860, "Daman-e-Koh", 2.6, ["Mountain view", "Breakfast", "Wi-Fi"]),
         _stay("isb-serena", "Serena Hotel Islamabad", "hotel", 48000, 4.8, 2140, "Faisal Mosque", 3.1, ["Pool", "Breakfast", "Wi-Fi"]),
         _stay("isb-marriott", "Islamabad Marriott", "hotel", 42000, 4.6, 1820, "Pakistan Monument", 4.6, ["Gym", "Breakfast", "Wi-Fi"]),
         _stay("isb-hotelone", "Hotel One Blue Area", "hotel", 14500, 4.1, 640, "Daman-e-Koh", 4.0, ["Breakfast", "Wi-Fi"]),
@@ -166,6 +169,9 @@ DINING = {
         _dine("lhr-cuckoo", "Cuckoo's Den", "Pakistani", 6000, 4.3, 1.0, "12pm - 12am", "Rooftop BBQ"),
     ],
     "karachi": [
+        # Ali's Kitchen is the restaurant managed on the Restaurant Owner side.
+        # Its live menu prices, promotions and offers come from TripState.
+        _dine("khi-alis", "Ali's Kitchen", "Pakistani & Chinese", 1600, 4.4, 3.2, "Hours vary by day", "Chicken Biryani"),
         _dine("khi-kolachi", "Kolachi", "Seafood", 8000, 4.6, 7.5, "12pm - 1am", "Grilled prawns"),
         _dine("khi-burns", "Burns Road Food Street", "Street food", 1500, 4.4, 2.0, "6pm - 3am", "Nihari"),
         _dine("khi-xanders", "Xander's", "Cafe", 4000, 4.3, 5.1, "9am - 12am", "Eggs Benedict"),
@@ -306,3 +312,135 @@ def all_sights():
 
 def trending_by_id():
     return {d["id"]: dict(d, region=r) for r, items in TRENDING.items() for d in items}
+
+
+# ===========================================================================
+# Restaurant Owner (Vendor) data — Ali's Kitchen, Karachi
+# Taken from the "Clean Restaurant" and "Menu Mgmt" sketches.
+# ===========================================================================
+RESTAURANT_PROFILE = {
+    "id": "khi-alis",            # same id as the Dining listing travellers see
+    "owner": "Ali",
+    "name": "Ali's Kitchen",
+    "area": "Clifton",
+    "city": "karachi",
+    "cuisine": "Pakistani & Chinese",
+    "phone": "021-35871234",
+}
+
+WEEK_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+# Day-by-day hours (24h strings). "00:00" as a closing time means midnight (12am).
+# Mon/Tue/Wed/Sat follow the Menu Mgmt sketch; Thu, Fri and Sun were not on the
+# paper, so they follow the Dashboard sketch (weekdays 9am-5pm, weekends 8am-12am).
+OPERATING_HOURS = [
+    {"day": "Monday",    "open": "09:00", "close": "17:00", "closed": False},
+    {"day": "Tuesday",   "open": "10:00", "close": "17:00", "closed": False},
+    {"day": "Wednesday", "open": "11:00", "close": "17:00", "closed": False},
+    {"day": "Thursday",  "open": "09:00", "close": "17:00", "closed": False},
+    {"day": "Friday",    "open": "09:00", "close": "17:00", "closed": False},
+    {"day": "Saturday",  "open": "09:00", "close": "00:00", "closed": False},
+    {"day": "Sunday",    "open": "08:00", "close": "00:00", "closed": False},
+]
+
+# Recent orders: bills add up from the menu prices below.
+RECENT_ORDERS = [
+    {"id": "234", "time": "12:40", "status": "Completed", "bill": 1000,
+     "items": [{"qty": 1, "name": "Chk Biryani", "price": 300}, {"qty": 2, "name": "Shake", "price": 350}]},
+    {"id": "367", "time": "13:05", "status": "Preparing", "bill": 750,
+     "items": [{"qty": 1, "name": "Cold drink", "price": 150}, {"qty": 2, "name": "Kebab", "price": 300}]},
+    {"id": "109", "time": "13:20", "status": "Cancelled", "bill": 400,
+     "items": [{"qty": 1, "name": "Manchurian (Double)", "price": 400}]},
+]
+
+# Popular dishes link to a menu item so promoting one updates the menu too.
+POPULAR_DISHES = [
+    {"id": "biryani", "name": "Chicken Biryani", "short": "Biryani", "icon": "biryani", "item_id": "rice-biryani", "orders_week": 128},
+    {"id": "fish", "name": "Fish Fry", "short": "Fish", "icon": "fish", "item_id": "grill-fish", "orders_week": 74},
+    {"id": "kebab", "name": "Steamy Kebab", "short": "Steamy Kebab", "icon": "kebab", "item_id": "grill-kebab", "orders_week": 66},
+]
+
+# Bookings: "date" is filled with today's date when the state is created.
+CURRENT_BOOKINGS = [
+    {"id": "bk-1", "name": "Ali", "party": 2, "phone": "+92 316 2345678", "time": "08:00", "status": "Pending", "source": "Phone"},
+    {"id": "bk-2", "name": "Subhan", "party": 3, "phone": "0387-6543210", "time": "12:00", "status": "Pending", "source": "Phone"},
+    {"id": "bk-3", "name": "XYZ", "party": 2, "phone": "0321-1112233", "time": "13:00", "status": "Pending", "source": "App"},
+]
+
+
+def _item(iid, name, tiers):
+    return {"id": iid, "name": name, "available": True,
+            "tiers": [{"label": label, "price": price} for label, price in tiers]}
+
+
+# Menu sections. "more": True sections stay hidden until "More" is tapped.
+MENU = [
+    {"id": "starters", "group": "", "name": "Starters", "columns": ["Single", "Family"], "more": False, "items": [
+        _item("st-soup", "Chicken corn soup", [("Single", 250), ("Family", 570)]),
+        _item("st-dynamite", "Dynamite chicken", [("6 Pcs", 240), ("12 Pcs", 450)]),
+    ]},
+    {"id": "rice", "group": "Main course", "name": "Rice", "columns": ["Single", "Double", "Family"], "more": False, "items": [
+        _item("rice-biryani", "Biryani", [("Single", 300), ("Double", 450), ("Family", 1000)]),
+        _item("rice-egg", "Egg Fried", [("Single", 200), ("Double", 350), ("Family", 780)]),
+    ]},
+    {"id": "gravy", "group": "Main course", "name": "Gravy", "columns": ["Single", "Double", "Family"], "more": False, "items": [
+        _item("gravy-manchurian", "Manchurian", [("Single", 300), ("Double", 400), ("Family", 700)]),
+        _item("gravy-drychilly", "Dry chilly", [("Single", 350), ("Double", 500), ("Family", 750)]),
+    ]},
+    {"id": "grill", "group": "Main course", "name": "Fish & Grill", "columns": ["Single", "Double / Family"], "more": True, "items": [
+        _item("grill-fish", "Fish Fry", [("Single", 450), ("Family", 1200)]),
+        _item("grill-kebab", "Steamy Kebab", [("Single", 300), ("Double", 550)]),
+    ]},
+    {"id": "drinks", "group": "", "name": "Beverages", "columns": ["Regular", "Large"], "more": True, "items": [
+        _item("drink-cold", "Cold drink", [("Regular", 150), ("1.5 L", 300)]),
+        _item("drink-shake", "Shake", [("Single", 350)]),
+    ]},
+]
+
+
+# ===========================================================================
+# Hotel Owner data — Margalla View Hotel, Islamabad
+# Taken from the "Hotel Owner Dashboard" sketch (24 rooms, 18 occupied = 75%).
+# The sketch shows $ rates; the app is PKR-based, so $120 / $180 / $260 became
+# PKR 12,000 / 18,000 / 26,000 and the +/- $10 steps became PKR 500.
+# ===========================================================================
+HOTEL_PROFILE = {
+    "id": "isb-margalla",        # same id as the Stays listing travellers see
+    "name": "Margalla View Hotel",
+    "owner": "Sana Malik",
+    "area": "F-7",
+    "city": "islamabad",
+    "phone": "051-2654321",
+}
+
+ROOM_TYPES = [
+    {"id": "standard", "name": "Standard", "short": "Std", "base_rate": 12000},
+    {"id": "deluxe", "name": "Deluxe", "short": "Dlx", "base_rate": 18000},
+    {"id": "suite", "name": "Suite", "short": "Ste", "base_rate": 26000},
+]
+RATE_STEP = 500
+
+_STANDARD = [101, 102, 104, 107, 108, 109, 110, 111, 112, 113]
+_DELUXE = [103, 105, 106, 114, 115, 116, 117, 118]
+_SUITE = [119, 120, 121, 122, 123, 124]
+_AVAILABLE_TODAY = {101, 104, 108, 115, 119, 122}       # 6 free -> 18 of 24 occupied
+_BOOKED_ONLINE = {105, 110, 116, 120}                   # booked through the app
+
+# status: available | booked | booked_online | held (pending booking) | closed
+HOTEL_ROOMS = sorted(
+    [{"number": n, "type": t,
+      "status": "available" if n in _AVAILABLE_TODAY else ("booked_online" if n in _BOOKED_ONLINE
+                                                            else ("held" if n == 102 else "booked"))}
+     for t, nums in (("standard", _STANDARD), ("deluxe", _DELUXE), ("suite", _SUITE)) for n in nums],
+    key=lambda r: r["number"])
+
+# Incoming bookings. offsets are days from today (filled in when state is created).
+# Zaid's room 102 is already shown as booked on the sketch, so it starts as "held".
+HOTEL_BOOKINGS = [
+    {"id": "hb-1", "guest": "Zaid", "room": 102, "type": "standard", "start_offset": 0, "nights": 1,
+     "phone": "0300-5551234", "status": "Pending", "source": "Online"},
+    {"id": "hb-2", "guest": "Eva Elfie", "room": 104, "type": "standard", "start_offset": 2, "nights": 2,
+     "phone": "0333-4442211", "status": "Pending", "source": "Online"},
+    {"id": "hb-3", "guest": "Sims", "room": 112, "type": "standard", "start_offset": 1, "nights": 2,
+     "phone": "0345-7788990", "status": "Pending", "source": "Phone"},
+]

@@ -154,10 +154,14 @@ STAY_SORTS = {
 }
 
 
-def filter_stays(city_id, nights, adults, sort="price", max_price=None, min_rating=0.0, stay_type=""):
+def filter_stays(city_id, nights, adults, sort="price", max_price=None, min_rating=0.0, stay_type="",
+                 price_overrides=None):
+    """price_overrides lets partner hotels (Hotel Owner side) show their live nightly rate."""
     rooms = max(1, math.ceil(adults / 2))
     stays = []
     for s in STAYS.get(city_id, []):
+        if price_overrides and s["id"] in price_overrides:
+            s = dict(s, price=price_overrides[s["id"]], live=True)
         if max_price and s["price"] > max_price:
             continue
         if s["rating"] < min_rating:

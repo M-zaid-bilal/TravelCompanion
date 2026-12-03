@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% import "restaurant/_owner_macros.html" as om with context %}
+{% block title %}Clean Restaurant Dashboard{% endblock %}
+
+{% block screen %}
+{# Greeting + compact top-right utility box (Menu Mgmt / Promote / Manage Reservations) #}
+<header class="owner-head">
+  <div class="grow">
+    <small class="eyebrow">Clean Restaurant · Owner</small>
+    <h1>Hi {{ restaurant.owner }},</h1>
+    <p class="muted small">{{ restaurant.name }} · {{ restaurant.area }}, Karachi</p>
+  </div>
+  <div class="quick-box" role="group" aria-label="Quick actions">
+    <a href="{{ url_for('restaurant_menu.menu') }}">{{ m.icon("food", "inline") }} Menu Mgmt</a>
+    <button type="button" data-promote-open="">{{ m.icon("sparkle", "inline") }} Promote</button>
+    <a href="#bookings" data-scroll-to="bookings">{{ m.icon("calendar", "inline") }} Manage Reservations</a>
+  </div>
+</header>
+
+{{ om.hours_box(compact=True) }}
+
+{# Recent orders: Order ID, itemised details, bill / status #}
+<section class="owner-card" id="orders" aria-labelledby="ttlOrders">
+  <div class="oc-head"><h2 id="ttlOrders">Recent Orders</h2><small class="muted">Today</small></div>
+  <table class="orders">
+    <thead><tr><th scope="col">#</th><th scope="col">Order ID</th><th scope="col">Details</th><th scope="col" class="num">Bill</th></tr></thead>
+    <tbody>
+      {% for o in state.recent_orders %}
+      <tr class="{{ 'cancelled' if o.status == 'Cancelled' }}">
+        <td>{{ loop.index }}</td>
+        <td><b>{{ o.id }}</b><br><small class="muted">{{ o.time|ampm }}</small></td>
+        <td>{% if o.status == 'Cancelled' %}<span class="status-chip cancelled">Cancelled</span><br>{% endif %}
+          <span class="order-items">{% for it in o['items'] %}{{ it.qty }}x {{ it.name }}{{ '' if loop.last else ', ' }}{% endfor %}</span></td>
+        <td class="num"><span class="bill">{{ "{:,}".format(o.bill) }}</span><br>
+          <span class="status-chip {{ o.status|lower }}">{{ o.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{# Popular dishes with icons + Promote #}
+<section class="owner-card" id="popular" aria-labelledby="ttlPopular">
+  <div class="oc-head">
+    <h2 id="ttlPopular">Popular Dishes</h2>
+    <button type="button" class="btn small primary" data-promote-open="{{ dishes|map(attribute='item_id')|join(',') }}">{{ m.icon("sparkle") }} Promote</button>
+  </div>
+  {{ om.dishes_strip() }}
+  {% if promotions %}
+  <ul class="promo-list" aria-label="Running promotions">
+    {% for p in promotions %}
+    <li><span class="tag hot">Live</span> {{ p.names|join(", ") }} · {{ p.audience }} · until {{ p.until|nice_date }}
+      <button type="button" class="btn tiny ghost" data-end-promo="{{ p.id }}">Stop</button></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{# Current bookings + Confirm all bookings #}
+<section class="owner-card" id="bookings" aria-labelledby="ttlBookings" tabindex="-1">
+  <div class="oc-head">
+    <h2 id="ttlBookings">Current Bookings</h2>
+    <button type="button" class="btn small primary" data-confirm-all {{ 'disabled' if not pending_count }}>
+      {{ m.icon("check") }} {{ 'Confirm all bookings' if pending_count else 'All confirmed' }}</button>
+  </div>
+  <ol class="booking-list">
+    {% for b in bookings %}
+    <li class="booking {{ b.status|lower }}{{ ' new' if b.id == state.booking_notification_id }}" data-booking="{{ b.id }}">
+      <div class="bk-main">
+        <b>{{ b.name }}</b> · {{ b.party }} {{ 'person' if b.party == 1 else 'people' }}
+        <span class="status-chip {{ b.status|lower }}">{{ b.status }}</span><br>
+        <a href="tel:{{ b.phone|replace(' ', '')|replace('-', '') }}" class="tel-link">{{ b.phone }}</a>
+        · <b>{{ b.time_text }}</b>{% if not b.is_today %} · {{ b.date|nice_date('%a %d %b') }}{% endif %}
+        <small class="muted"> · via {{ b.source }}</small>
+        {% if b.outside_hours %}<br><small class="warn">⚠ Outside opening hours ({{ b.day_name }}: {{ b.day_hours }})</small>{% endif %}
+      </div>
+      {% if b.status == 'Pending' %}
+      <div class="bk-actions">
+        <button type="button" class="btn tiny primary" data-booking-status="Confirmed" data-id="{{ b.id }}" aria-label="Confirm {{ b.name }}">Confirm</button>
+        <button type="button" class="btn tiny ghost danger" data-booking-status="Declined" data-id="{{ b.id }}" aria-label="Decline {{ b.name }}">Decline</button>
+      </div>
+      {% endif %}
+    </li>
+    {% else %}
+    <li class="muted">No bookings yet.</li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="owner-card traveller-preview">
+  <p><b>How travellers see you</b><br><small class="muted">Promotions, offers, prices and opening hours appear on your card in Search → Dining.</small></p>
+  <button type="button" class="btn small ghost" data-view-as-traveller>{{ m.icon("eye") }} Preview as traveller</button>
+</section>
+{% endblock %}
+
+{% block extra_modals %}{% include "restaurant/_owner_modals.html" %}{% endblock %}
+{% block page_scripts %}<script src="{{ url_for('static', filename='js/restaurant.js') }}"></script>{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li><b>Edit</b> next to Op Hours opens the day-by-day editor. Try setting Monday–Wednesday at once with <i>Set several days</i>.</li>
+  <li>Cancelled orders are struck through with a red status.</li>
+  <li><b>Promote</b> (or <b>Promo</b> on one dish) boosts dishes to travellers for 1–14 days.</li>
+  <li><b>Confirm all bookings</b> confirms every pending booking. The 8am booking is flagged because Thursday opens at 9am.</li>
+  <li>Use <b>Preview as traveller</b>, then <b>Book table</b> on Ali's Kitchen, and come back: the new booking is here and the alert appears in Menu Mgmt.</li>
+</ul>
+{% endblock %}

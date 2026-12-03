@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Hotel Owner Dashboard{% endblock %}
+
+{% macro room_card(r) -%}
+<div class="room-card st-{{ r.status }}" data-room-card data-status="{{ r.status }}" data-type="{{ r.type }}">
+  <button type="button" class="room-open" data-room-open="{{ r.number }}" aria-label="Rm {{ r.number }}, {{ r.type_name }}, {{ r.status_text }}. Open details">
+    <b>Rm {{ r.number }}</b> <small>({{ r.type_short }})</small> {{ m.icon("right", "inline") }}</button>
+  <div class="room-state">
+    {% if r.locked %}
+      <span class="lock" aria-hidden="true">🔒</span>
+    {% else %}
+      <label class="switch-sm" title="Open for booking">
+        <input type="checkbox" data-room-toggle="{{ r.number }}" {{ 'checked' if r.status == 'available' }}
+               aria-label="Rm {{ r.number }} open for booking">
+        <span>{{ 'ON' if r.status == 'available' else 'OFF' }}</span></label>
+    {% endif %}
+    <small class="room-status">{{ r.status_text }}</small>
+  </div>
+</div>
+{%- endmacro %}
+
+{% block screen %}
+<header class="hotel-head">
+  <div class="hh-top">
+    <div class="grow">
+      <h1>Hotel Owner Dashboard</h1>
+      <p class="muted small">{{ hotel.name }} · {{ hotel.area }}, Islamabad</p>
+    </div>
+    <button type="button" class="icon-btn bell" data-open="hotel-alerts" aria-label="Booking alerts, {{ pending_count }} pending">
+      🔔{% if pending_count %}<b class="bell-badge">{{ pending_count }}</b>{% endif %}</button>
+    <button type="button" class="avatar-btn" data-open="hotel-profile" aria-label="Hotel profile">
+      <span class="avatar">{{ hotel.owner.split()|map('first')|join }}</span></button>
+  </div>
+  <nav class="hotel-tabs" aria-label="Hotel sections">
+    {% for key, label in [("dashboard", "Dashboard"), ("rooms", "Rooms"), ("calendar", "Calendar")] %}
+    <a href="{{ url_for('hotel_dashboard.dashboard', tab=key) }}" class="{{ 'on' if tab == key }}" {{ 'aria-current=page' if tab == key }}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+
+{% if tab == "dashboard" %}
+{# ---------------- Real-Time Occupancy overview ---------------- #}
+<section class="owner-card" aria-labelledby="ttlOcc">
+  <div class="oc-head"><h2 id="ttlOcc">Real-Time Occupancy</h2>
+    <a class="linkish" href="{{ url_for('hotel_dashboard.dashboard', tab='rooms') }}">overview ›</a></div>
+  <div class="occ-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ occ.percent }}" aria-label="Occupancy">
+    <span style="width: {{ occ.percent }}%"></span></div>
+  <p class="occ-text"><b>{{ occ.percent }}%</b> ({{ occ.occupied }} of {{ occ.total }} rooms)
+    <small class="muted"> · {{ occ.available }} free{% if occ.closed %} · {{ occ.closed }} closed{% endif %}</small></p>
+  <div class="occ-types">
+    {% for t in by_type %}
+    <div><small>{{ t.name }}</small><div class="occ-bar thin"><span style="width: {{ t.percent }}%"></span></div><small class="muted">{{ t.occupied }}/{{ t.total }}</small></div>
+    {% endfor %}
+  </div>
+</section>
+
+{# ---------------- Incoming Booking Alerts ---------------- #}
+<section class="owner-card" aria-labelledby="ttlAlerts">
+  <div class="oc-head"><h2 id="ttlAlerts">Incoming Booking Alerts</h2>
+    <button type="button" class="linkish" data-open="hotel-alerts">view all ›</button></div>
+  <ul class="alert-list">
+    {% for b in pending[:3] %}
+    <li>
+      <span class="grow">• <b>{{ b.guest }}</b> · Rm {{ b.room }} ({{ b.type_name }}) · {{ b.dates }}
+        {% if b.source == 'Online' %}<span class="status-chip online">App</span>{% endif %}</span>
+      <span class="alert-actions">
+        <button type="button" class="icon-btn mini ok" data-hotel-decide="{{ b.id }}" data-accept="1" aria-label="Accept {{ b.guest }}">{{ m.icon("check") }}</button>
+        <button type="button" class="icon-btn mini danger" data-hotel-decide="{{ b.id }}" data-accept="0" aria-label="Decline {{ b.guest }}">{{ m.icon("close") }}</button>
+        <button type="button" class="btn tiny ghost" data-hotel-view="{{ b.id }}">View</button>
+      </span>
+    </li>
+    {% else %}
+    <li class="muted">No new bookings. You're all caught up.</li>
+    {% endfor %}
+  </ul>
+</section>
+
+{# ---------------- Daily Rates Controls ---------------- #}
+<section class="owner-card" aria-labelledby="ttlRates">
+  <form data-hotel-form="rates" class="rates-form">
+    <div class="oc-head"><h2 id="ttlRates">Daily Rates Controls</h2>
+      <select name="date" data-rate-date aria-label="Date for these rates">
+        {% for d in rate_dates %}<option value="{{ d.value }}" {{ 'selected' if d.value == rate_date }}>{{ d.label }}</option>{% endfor %}
+      </select></div>
+    {% for r in rates %}
+    <div class="rate-row{{ ' override' if r.override }}">
+      <span class="rate-name">{{ r.name }}{% if r.override %}<small class="tag hot">custom</small>{% endif %}</span>
+      <button type="button" class="step-btn" data-rate-step="-{{ rate_step }}" data-type="{{ r.id }}" aria-label="Lower {{ r.name }} by PKR {{ rate_step }}">−{{ rate_step }}</button>
+      <input type="number" class="rate-input" name="{{ r.id }}" value="{{ r.rate }}" data-saved="{{ r.rate }}" min="1000" step="100" aria-label="{{ r.name }} nightly rate in PKR">
+      <button type="button" class="step-btn" data-rate-step="{{ rate_step }}" data-type="{{ r.id }}" aria-label="Raise {{ r.name }} by PKR {{ rate_step }}">+{{ rate_step }}</button>
+    </div>
+    {% endfor %}
+    <p class="muted small">PKR per night. Base: {% for r in rates %}{{ r.name }} {{ "{:,}".format(r.base) }}{{ '' if loop.last else ' · ' }}{% endfor %}</p>
+    <p class="form-error" role="alert"></p>
+    <div class="row gap rate-actions">
+      <button type="button" class="btn ghost" data-rate-reset>Reset</button>
+      <button type="submit" class="btn primary">Apply Rates</button>
+    </div>
+  </form>
+</section>
+
+{# ---------------- Room Status ---------------- #}
+<section class="owner-card" aria-labelledby="ttlRooms">
+  <div class="oc-head"><h2 id="ttlRooms">Room Status</h2>
+    <a class="linkish" href="{{ url_for('hotel_dashboard.dashboard', tab='rooms') }}">All rooms ›</a></div>
+  <div class="room-grid">{% for r in rooms[:6] %}{{ room_card(r) }}{% endfor %}</div>
+</section>
+
+{% elif tab == "rooms" %}
+<section class="owner-card">
+  <div class="oc-head"><h2>All rooms</h2><small class="muted">{{ occ.occupied }}/{{ occ.total }} occupied</small></div>
+  <div class="chip-row left" role="group" aria-label="Filter rooms">
+    {% for key, label in [("all", "All"), ("available", "Available"), ("occupied", "Occupied"), ("closed", "Closed")] %}
+    <button type="button" class="chip{{ ' on' if key == 'all' }}" data-room-filter="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">{{ label }}</button>
+    {% endfor %}
+    <select data-room-type aria-label="Room type"><option value="">All types</option>{% for t in by_type %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
+  </div>
+  <div class="room-grid">{% for r in rooms %}{{ room_card(r) }}{% endfor %}</div>
+  <p class="muted small" id="roomCount"></p>
+</section>
+
+{% else %}
+<section class="owner-card">
+  <div class="oc-head"><h2>Next 14 days</h2><small class="muted">Tap a day to set its rates</small></div>
+  <ol class="cal-days">
+    {% for d in calendar %}
+    <li>
+      <a href="{{ url_for('hotel_dashboard.dashboard', tab='dashboard', date=d.date) }}" class="cal-day{{ ' has-arrivals' if d.arrivals }}">
+        <span class="cd-date"><b>{{ d.label }}</b>
+          <small class="muted">{{ d.arrivals|length }} arrival{{ '' if d.arrivals|length == 1 else 's' }}{% if d.in_house %} · {{ d.in_house }} confirmed in house{% endif %}</small>
+          {% if d.arrivals %}<small>{% for b in d.arrivals %}{{ b.guest }} (Rm {{ b.room }}{{ ', pending' if b.status == 'Pending' }}){{ '' if loop.last else ', ' }}{% endfor %}</small>{% endif %}</span>
+        <span class="cd-rates">{% for r in d.rates %}<small class="{{ 'override' if r.override }}">{{ r.type[:3] }} {{ "{:,}".format(r.rate) }}</small>{% endfor %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_modals %}
+<section class="sheet tall" id="modal-hotel-alerts" role="dialog" aria-modal="true" aria-labelledby="ttlAllAlerts" hidden>
+  <header class="sheet-head"><h2 id="ttlAllAlerts">Booking alerts</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <ul class="alert-list full">
+    {% for b in bookings %}
+    <li class="{{ b.status|lower }}">
+      <span class="grow"><b>{{ b.guest }}</b> · Rm {{ b.room }} ({{ b.type_name }}) · {{ b.dates }}<br>
+        <small class="muted">{{ b.nights }} night{{ 's' if b.nights != 1 }} · PKR {{ "{:,}".format(b.total) }} · via {{ b.source }}</small></span>
+      {% if b.status == 'Pending' %}
+      <span class="alert-actions">
+        <button type="button" class="icon-btn mini ok" data-hotel-decide="{{ b.id }}" data-accept="1" aria-label="Accept {{ b.guest }}">{{ m.icon("check") }}</button>
+        <button type="button" class="icon-btn mini danger" data-hotel-decide="{{ b.id }}" data-accept="0" aria-label="Decline {{ b.guest }}">{{ m.icon("close") }}</button>
+      </span>
+      {% else %}<span class="status-chip {{ b.status|lower }}">{{ b.status }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="sheet" id="modal-hotel-booking" role="dialog" aria-modal="true" aria-labelledby="ttlHB" hidden>
+  <header class="sheet-head"><h2 id="ttlHB">Booking</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <dl class="kv" id="hbDetails"></dl>
+  <div class="row gap" id="hbActions">
+    <button type="button" class="btn ghost danger" data-hotel-decide="" data-accept="0">Decline</button>
+    <button type="button" class="btn primary" data-hotel-decide="" data-accept="1">{{ m.icon("check") }} Accept</button>
+  </div>
+</section>
+
+<section class="sheet" id="modal-hotel-room" role="dialog" aria-modal="true" aria-labelledby="ttlRoom" hidden>
+  <header class="sheet-head"><h2 id="ttlRoom">Room</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <dl class="kv" id="roomDetails"></dl>
+  <div class="row gap" id="roomActions">
+    <button type="button" class="btn ghost" data-room-set="available">Mark available</button>
+    <button type="button" class="btn ghost" data-room-set="booked">Walk-in (booked)</button>
+    <button type="button" class="btn ghost" data-room-set="available" data-checkout>Check out guest</button>
+    <button type="button" class="btn ghost danger" data-room-set="closed">Close for maintenance</button>
+  </div>
+</section>
+
+<section class="sheet" id="modal-hotel-profile" role="dialog" aria-modal="true" aria-labelledby="ttlHP" hidden>
+  <header class="sheet-head"><h2 id="ttlHP">Hotel profile</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <div class="profile-head">
+    <div class="avatar big">{{ hotel.owner.split()|map('first')|join }}</div>
+    <div><b>{{ hotel.owner }}</b><br><small class="muted">Owner · {{ hotel.name }}, {{ hotel.area }} Islamabad · {{ hotel.phone }}</small></div>
+  </div>
+  <p class="muted small">Travellers see your live Standard rate and rooms left on {{ hotel.name }} in Search → Stays, and can pre-book it. Pre-bookings arrive here as Incoming Booking Alerts.</p>
+  <button type="button" class="btn primary block" data-hotel-preview>{{ m.icon("eye") }} Preview as traveller</button>
+</section>
+
+<script>
+  window.OTC_HOTEL = {
+    bookings: {{ bookings|tojson }},
+    rooms: {{ rooms|tojson }},
+    rateDate: {{ rate_date|tojson }}
+  };
+</script>
+{% endblock %}
+
+{% block page_scripts %}<script src="{{ url_for('static', filename='js/hotel.js') }}"></script>{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>The bell and <b>view all</b> show every booking. ✓ accepts, ✕ declines, <b>View</b> shows the full booking.</li>
+  <li><b>Daily Rates Controls</b>: pick a date, use −/+ (PKR 500) or type a rate, then <b>Apply Rates</b>. <b>Reset</b> goes back to base rates.</li>
+  <li><b>Room Status</b>: switch a free room ON/OFF (open for sale / closed). Tap a room for check-out, walk-in or maintenance.</li>
+  <li><b>Rooms</b> lists all 24 rooms with filters; <b>Calendar</b> shows the next 14 days of arrivals and rates.</li>
+  <li>Use <b>Preview as traveller</b> (profile icon) to see the live rate, then <b>Pre-book</b> it: a new alert appears here.</li>
+</ul>
+{% endblock %}

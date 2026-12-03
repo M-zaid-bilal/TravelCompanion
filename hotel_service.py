@@ -1,0 +1,97 @@
+"""
+hotel_service.py
+Pure helper logic for the Hotel Owner side: daily rates, occupancy, booking
+date ranges, room availability for a stay, and the live summary travellers
+see on Margalla View Hotel in Customer -> Stays.
+"""
+
+import datetime as dt
+
+from mock_data import RATE_STEP, ROOM_TYPES
+
+TYPE_BY_ID = {t["id"]: t for t in ROOM_TYPES}
+OCCUPIED = {"booked", "booked_online", "held"}
+STATUS_TEXT = {"available": "Available", "booked": "Booked", "booked_online": "Booked (online)",
+               "held": "Held · pending", "closed": "Closed"}
+MIN_RATE, MAX_RATE = 1000, 500000
+
+
+def today():
+    return dt.date.today()
+
+
+def rate_for(state, date_iso, type_id):
+    """Daily override if the owner applied one for that date, otherwise the base rate."""
+    return state.daily_rates.get(date_iso, {}).get(type_id, state.room_rates[type_id])
+
+
+def rate_dates(days=14):
+    start = today()
+    return [(start + dt.timedelta(days=i)).isoformat() for i in range(days)]
+
+
+def occupancy(rooms):
+    occupied = sum(1 for r in rooms if r["status"] in OCCUPIED)
+    total = len(rooms)
+    return {"occupied": occupied, "total": total, "percent": round(100 * occupied / total) if total else 0,
+            "available": sum(1 for r in rooms if r["status"] == "available"),
+            "closed": sum(1 for r in rooms if r["status"] == "closed")}
+
+
+def booking_dates(booking):
+    start = dt.date.fromisoformat(booking["start"])
+    return start, start + dt.timedelta(days=booking["nights"])
+
+
+def overlaps(booking, start, end):
+    b_start, b_end = booking_dates(booking)
+    return b_start < end and start < b_end
+
+
+def covers_today(booking):
+    b_start, b_end = booking_dates(booking)
+    return b_start <= today() < b_end
+
+
+def free_rooms(state, type_id, start, end):
+    """Rooms of a type with no clash for the stay. Rooms in use today only count if the stay starts later."""
+    taken = {b["room"] for b in state.hotel_bookings
+             if b["status"] in ("Pending", "Confirmed") and overlaps(b, start, end)}
+    out = []
+    for r in state.hotel_rooms:
+        if r["type"] != type_id or r["status"] == "closed" or r["number"] in taken:
+            continue
+        if start <= today() and r["status"] in OCCUPIED:
+            continue
+        out.append(r)
+    return out
+
+
+def clean_rate(value):
+    try:
+        rate = int(round(float(value) / 100.0)) * 100
+    except (TypeError, ValueError):
+        return None
+    return rate if MIN_RATE <= rate <= MAX_RATE else None
+
+
+def booking_total(state, booking):
+    start, _ = booking_dates(booking)
+    return sum(rate_for(state, (start + dt.timedelta(days=i)).isoformat(), booking["type"])
+               for i in range(booking["nights"]))
+
+
+def customer_summary(state):
+    """What travellers see on the Margalla View Hotel card in Customer -> Stays."""
+    try:
+        start = dt.date.fromisoformat(state.start_date)
+        end = max(start + dt.timedelta(days=1), dt.date.fromisoformat(state.end_date))
+    except ValueError:
+        start, end = today(), today() + dt.timedelta(days=1)
+    rooms_left = len(free_rooms(state, "standard", start, end))
+    rate = rate_for(state, start.isoformat(), "standard")
+    return {"rate": rate, "base": state.room_rates["standard"], "rooms_left": rooms_left,
+            "nights": (end - start).days, "sold_out": rooms_left == 0}
+
+
+STEP = RATE_STEP

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% import "restaurant/_owner_macros.html" as om with context %}
+{% block title %}Menu Management{% endblock %}
+
+{% block screen %}
+<header class="owner-head">
+  <div class="grow">
+    <small class="eyebrow">Menu Mgmt</small>
+    <h1>Restaurant Owner Dashboard</h1>
+    <p class="muted small">{{ restaurant.name }} · {{ restaurant.area }}, Karachi</p>
+  </div>
+</header>
+
+{# Top row from the sketch: day-by-day Operating Hours (left) + live booking alert (right) #}
+<div class="mm-top">
+  {{ om.hours_box(compact=False, title="Operating Hours") }}
+  {{ om.booking_alert() }}
+</div>
+
+<section class="owner-card" aria-labelledby="ttlMostPopular">
+  <div class="oc-head">
+    <h2 id="ttlMostPopular">Most Popular Dishes</h2>
+    <button type="button" class="btn small primary" data-promote-open="{{ dishes|map(attribute='item_id')|join(',') }}">{{ m.icon("sparkle") }} Promote</button>
+  </div>
+  {{ om.dishes_strip(show_counts=False) }}
+</section>
+
+{# -----------------------------------------------------------------------
+   Menu Management dialog.
+   Wireframe note: this dialog is drawn in its EXPANDED state, so every price
+   is an inline editable field. Each product also has its own compact
+   "change price" (pencil) button, and the menu-level Change Price / Promote
+   act on the ticked rows (the small boxes at the end of each row).
+   ----------------------------------------------------------------------- #}
+<section class="owner-card menu-mgmt" id="menuMgmt" data-expanded="true" aria-labelledby="ttlMenuMgmt">
+  <div class="mm-bar">
+    <h2 id="ttlMenuMgmt">Menu Management</h2>
+    <button type="button" class="btn small ghost" data-promote-open="selected">{{ m.icon("sparkle") }} Promote</button>
+    <button type="button" class="btn small ghost" data-bulk-open>{{ m.icon("edit") }} Change Price</button>
+  </div>
+  <p class="sel-line"><span id="selCount">0</span> ticked · <button type="button" class="linkish" data-select-all>Tick all</button> · <button type="button" class="linkish" data-select-none>Clear</button></p>
+
+  {% set ns = namespace(group="") %}
+  {% for sec in state.menu_items %}
+  <div class="menu-section{{ ' more-section' if sec.more }}" {{ 'hidden' if sec.more }} data-section="{{ sec.id }}">
+    {% if sec.group and sec.group != ns.group %}<h3 class="menu-group">{{ sec.group }}</h3>{% endif %}
+    {% set ns.group = sec.group %}
+    <table class="menu-table cols-{{ sec.columns|length }}">
+      <thead><tr>
+        <th scope="col" class="mt-name">{{ sec.name }}</th>
+        {% for c in sec.columns %}<th scope="col" class="mt-price">{{ c }}</th>{% endfor %}
+        <th scope="col" class="mt-act"><span class="sr-only">Change price</span></th>
+        <th scope="col" class="mt-sel"><span class="sr-only">Select</span></th>
+      </tr></thead>
+      <tbody>
+      {% for it in sec['items'] %}
+        {% set pct = item_offer.get(it.id, 0) %}
+        {% set promoted = it.id in item_promoted %}
+        <tr class="menu-row{{ ' sold-out' if not it.available }}" data-item="{{ it.id }}">
+          <td class="mt-name">
+            <span class="item-name">{{ it.name }}</span>
+            {% if promoted %}<span class="tag hot">Promoted</span>{% endif %}
+            {% if pct %}<span class="tag offer">-{{ pct }}%</span>{% endif %}
+            <label class="avail"><input type="checkbox" data-available="{{ it.id }}" {{ 'checked' if it.available }}>
+              <span>{{ 'Available' if it.available else 'Sold out' }}</span></label>
+          </td>
+          {% for c in sec.columns %}
+          <td class="mt-price">
+            {% if loop.index0 < it.tiers|length %}{% set t = it.tiers[loop.index0] %}
+              <input type="number" class="price-input" inputmode="numeric" min="10" max="50000" step="10"
+                     value="{{ t.price }}" data-value="{{ t.price }}" data-price-item="{{ it.id }}" data-tier="{{ loop.index0 }}"
+                     aria-label="{{ it.name }} {{ t.label }} price in PKR">
+              {% if t.label != c %}<small class="tier-label">{{ t.label }}</small>{% endif %}
+              {% if pct %}<small class="after-offer">→ {{ t.price|discount(pct) }}</small>{% endif %}
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          {% endfor %}
+          <td class="mt-act"><button type="button" class="icon-btn mini" data-item-price-open="{{ it.id }}" aria-label="Change price of {{ it.name }}">{{ m.icon("edit") }}</button></td>
+          <td class="mt-sel"><input type="checkbox" class="sel" data-select-item="{{ it.id }}" aria-label="Tick {{ it.name }}"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+
+  <div class="mm-foot">
+    <button type="button" class="more-btn" data-more-sections aria-expanded="false">{{ m.icon("more") }} <span>More</span></button>
+    <button type="button" class="btn primary" data-offer-open>{{ m.icon("sparkle") }} Release Offer</button>
+  </div>
+
+  {% if offers %}
+  <ul class="promo-list" aria-label="Live offers">
+    {% for o in offers %}
+    <li><span class="tag offer">-{{ o.percent }}%</span> <b>{{ o.title }}</b> · {{ o.names|join(", ") }} · until {{ o.until|nice_date }}
+      <button type="button" class="btn tiny ghost" data-end-offer="{{ o.id }}">End</button></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_modals %}{% include "restaurant/_owner_modals.html" %}{% endblock %}
+{% block page_scripts %}<script src="{{ url_for('static', filename='js/restaurant.js') }}"></script>{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>Every price box is <b>editable inline</b>: type a new price and press Enter or tap away. It turns green when saved.</li>
+  <li>The <b>✎</b> on a row changes all portions of that dish at once.</li>
+  <li>Tick rows, then use <b>Change Price</b> (by % or PKR), <b>Promote</b> or <b>Release Offer</b>.</li>
+  <li><b>Available</b> under a dish marks it sold out for travellers.</li>
+  <li><b>Hide Notification</b> dismisses the booking alert; <b>Show booking alert</b> brings it back.</li>
+  <li><b>More</b> reveals Fish &amp; Grill and Beverages.</li>
+</ul>
+{% endblock %}

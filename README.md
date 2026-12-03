@@ -1,6 +1,8 @@
-# Our Travel Companion v1.0.0 — Customer Web Prototype
+# Our Travel Companion v1.0.0 — Web Prototype
 
-A working Python (Flask) prototype of the **Customer (Traveler)** flow from the PRD, built from the three hand-sketched wireframes:
+A working Python (Flask) prototype of the **Customer (Traveler)**, **Restaurant Owner (Vendor)** and **Hotel Owner** flows from the PRD, built from the hand-sketched wireframes.
+
+### Customer (Traveler)
 
 | Screen | URL | Sketch |
 |--------|-----|--------|
@@ -9,7 +11,22 @@ A working Python (Flask) prototype of the **Customer (Traveler)** flow from the 
 | Interactive Search Results | `/results` | PRD FR2, FR3, FR4, FR8, FR10 |
 | Customer Itinerary View | `/itinerary` | "Itinerary View – Customer" |
 | Read-only shared itinerary | `/share/<token>` | FR5 share |
-| Customer flow diagrams (Mermaid) | `/flows` | — |
+| Flow diagrams (Mermaid) | `/flows` | — |
+
+### Restaurant Owner (Vendor) — Ali's Kitchen, Karachi
+
+| Screen | URL | Sketch |
+|--------|-----|--------|
+| Clean Restaurant Dashboard | `/restaurant` | "Clean Restaurant" |
+| Menu Management | `/restaurant/menu` | "Menu Mgmt" |
+
+### Hotel Owner — Margalla View Hotel, Islamabad
+
+| Screen | URL | Sketch |
+|--------|-----|--------|
+| Hotel Owner Dashboard (Dashboard / Rooms / Calendar tabs) | `/hotel` | "Hotel Owner Dashboard" |
+
+The owner sides are linked to the traveller side: promotions, offers, menu prices and opening hours appear on Ali's Kitchen in Search → Dining, where travellers can **Book table**; live rates and rooms left appear on Margalla View Hotel in Search → Stays, where **Pre-book** sends an Incoming Booking Alert to the hotel owner. Switch roles from the prototype bar, or with *Traveller* in the owner bottom navigation.
 
 The app renders inside an Android 14–17 style phone frame on desktop and goes full-screen on a real phone. A prototype bar above the phone switches views, simulates offline mode and resets the data. A side panel lists what to try on each screen.
 
@@ -23,7 +40,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Open **http://127.0.0.1:5000** (it redirects to the Minimalist view).
+Open **http://127.0.0.1:5000**. It opens the side you used last (Minimalist view the first time).
 To use a different port: `PORT=8000 python app.py` (macOS/Linux) or `set PORT=8000 && python app.py` (Windows).
 
 Only Flask is required. Mermaid is bundled in `static/vendor/` so the flow diagrams work without internet. The Google Maps preview and calendar links need internet, because they open the real Google services.
@@ -34,10 +51,18 @@ Prototype password for **Change Password**: `travel123`.
 
 ```
 travel_companion/
-├── app.py              Routes: pages + JSON endpoints (/api/...) for every interaction
-├── state.py            TripState dataclass (server-side session state) + all itinerary mutations
+├── app.py              Customer routes + JSON endpoints; registers the owner blueprints
+├── helpers.py          Session + JSON helpers shared by app.py and the blueprints
+├── state.py            TripState (server-side session state): customer, restaurant and hotel operations
 ├── services.py         Fare estimator, stay/dining/sight filters, validation, Google Calendar + .ics
-├── mock_data.py        Cities, trending landmarks, carriers, stays, dining, sights + reviews (PKR)
+├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
+├── hotel_service.py    Daily rates, occupancy, room availability, traveller summary
+├── mock_data.py        Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
+├── views/
+│   ├── restaurant_dashboard.py  Clean Restaurant Dashboard + hours, bookings, promote, Book table
+│   ├── restaurant_menu.py       Menu Management + inline/bulk prices, availability, offers, alert
+│   ├── hotel_dashboard.py       Hotel Owner Dashboard + rates, booking alerts, room status
+│   └── owner_context.py         Template data shared by both restaurant screens
 ├── INTERACTIONS.md     Interaction spec for every control + Mermaid diagrams (also shown at /flows)
 ├── requirements.txt
 ├── templates/
@@ -50,16 +75,23 @@ travel_companion/
 │   ├── itinerary.html        Itinerary View + Day sheet
 │   ├── _itinerary_body.html  Blocks, leg pills and calendar grid (shared with the read-only view)
 │   ├── shared.html           Read-only shared itinerary
-│   └── flows.html            Mermaid diagrams page
+│   ├── flows.html            Mermaid diagrams page
+│   ├── restaurant/           dashboard.html, menu.html, _owner_modals.html, _owner_macros.html
+│   └── hotel/                dashboard.html
 └── static/
     ├── css/app.css
-    ├── js/app.js
+    ├── js/app.js           Customer interactions + shared helpers (window.OTCApp)
+    ├── js/restaurant.js    Restaurant owner interactions + traveller Book table
+    ├── js/hotel.js         Hotel owner interactions
     └── vendor/mermaid.min.js  (MIT licence)
 ```
 
 ## How state works
 
-`state.py` keeps one `TripState` per browser session in server memory. The fields from the brief are all there: `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`. Extra fields make the remaining controls work: `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `share_token`.
+`state.py` keeps one `TripState` per browser session in server memory, shared by all three roles so the links between them can be demonstrated in one browser.
+- Customer: `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`.
+- Restaurant: `active_role`, `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `menu_items`, `popular_dishes`, `active_offers`, `active_promotions`, `booking_notification_visible`.
+- Hotel: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`. Extra fields make the remaining controls work: `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `share_token`.
 
 Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripState` and returns the new values, and `app.js` updates the page. Layout-heavy changes (edit mode, deleting a block) reload the page and keep the scroll position. Restarting the server clears all sessions. This is fine for a prototype; a database would replace `_STORE` in production.
 
@@ -80,5 +112,18 @@ Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripSt
 | NFR4 Offline | Offline view badges (localStorage cache) + *Simulate offline* |
 | NFR6 Landmark visuals | Hand-drawn SVG landmark cards |
 | NFR8 Extensibility | Add a city to `mock_data.py` and it appears everywhere |
+| Restaurant: show/update timings | Op Hours Edit (day by day or ranges) |
+| Restaurant: share/update menu | Inline prices, per-item and menu-level Change Price, availability, More |
+| Restaurant: see/promote popular dishes | Popular Dishes + Promote, Release Offer |
+| Hotel: update status in real time, avoid overbooking | Room Status switches, Daily Rates, occupancy, room assignment on pre-book |
+| Hotel: notifications for new bookings | Bell + Incoming Booking Alerts (accept / decline / view) |
 
-Out of scope by design: Hotel Owner, Restaurant Owner and Admin screens, real payments, real accounts.
+Out of scope by design: Admin screens, real payments, real accounts.
+
+## Assumptions made for the owner sketches
+
+- **Opening hours** follow the Menu Mgmt sketch (Mon 9–5, Tue 10–5, Wed 11–5, Sat 9am–12am). Thu, Fri and Sun were not on paper, so they use the Dashboard sketch (9–5 weekdays, 8am–12am weekends).
+- **"Clean Restaurant"** is the layout name; the restaurant is *Ali's Kitchen*.
+- **Row tick boxes** in Menu Mgmt select rows for Change Price / Promote / Release Offer; each row also has its own Available switch.
+- **Fish Fry, Steamy Kebab, Cold drink and Shake** (from Popular Dishes and Recent Orders) sit behind **More**, so order bills add up from menu prices.
+- **Hotel rates** are in PKR (sketch shows $), and booking dates are relative to today (sketch: Dec 3 and Dec 4–6). "Rm 12" on the sketch is read as Rm 112.

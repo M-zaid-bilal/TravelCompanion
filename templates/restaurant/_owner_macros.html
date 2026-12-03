@@ -1,0 +1,70 @@
+{# ---------------------------------------------------------------------------
+   Restaurant Owner macros: dish icons (as drawn on the sketch), the operating
+   hours box with its Edit trigger, the popular dishes strip and the booking alert.
+--------------------------------------------------------------------------- #}
+{% import "_macros.html" as m with context %}
+
+{% macro dish_icon(kind) -%}
+<svg class="dish-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+{% if kind == "biryani" %}
+  <path d="M8 30h32" /><path d="M10 30a14 12 0 0 1 28 0" /><circle cx="24" cy="15" r="2.6" />
+  <path d="M6 35h36" /><path d="M17 24c2-1 4-1 6 0M25 22c2-1 4-1 6 0" />
+{% elif kind == "fish" %}
+  <path d="M6 24c6-10 18-12 26-5l9-6v22l-9-6c-8 7-20 5-26-5z" /><circle cx="15" cy="22" r="1.6" />
+  <path d="M22 18v12" />
+{% elif kind == "kebab" %}
+  <ellipse cx="24" cy="26" rx="19" ry="8" /><path d="M6 24l36 4" />
+  <path d="M14 22l3 6M22 22l3 7M30 23l3 6" />
+{% endif %}
+</svg>
+{%- endmacro %}
+
+{# Operating hours box. compact=True shows the summary (Dashboard),
+   compact=False lists every day like the Menu Mgmt sketch. #}
+{% macro hours_box(compact=True, title="Op Hours") -%}
+<section class="owner-card hours-card" id="hours" aria-labelledby="ttlHoursBox">
+  <div class="oc-head">
+    <h2 id="ttlHoursBox">{{ title }}</h2>
+    <button type="button" class="btn small ghost" data-open="hours" aria-label="Edit operating hours">{{ m.icon("edit") }} Edit</button>
+  </div>
+  {% if compact %}
+    {% for g in hours_summary %}<p class="hours-line"><b>{{ g.label }}:</b> {{ g.text }}</p>{% endfor %}
+  {% else %}
+    <ul class="hours-days">
+      {% for d in hours_days %}<li class="{{ 'today' if loop.index0 == today_index }}"><b>{{ d.short }}</b> {{ d.text }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+  <p class="today-line">{{ m.icon("calendar", "inline") }} Today ({{ hours_days[today_index].day }}): <b>{{ hours_days[today_index].text }}</b></p>
+</section>
+{%- endmacro %}
+
+{% macro dishes_strip(show_counts=True) -%}
+<div class="dish-strip">
+  {% for d in dishes %}
+  <div class="dish{{ ' promoted' if d.promoted }}{{ ' sold-out' if not d.available }}">
+    <span class="dish-art">{{ dish_icon(d.icon) }}</span>
+    <b>{{ d.name }}</b>
+    {% if show_counts %}<small class="muted">{{ d.orders_week }} orders this week</small>{% endif %}
+    {% if d.promoted %}<span class="tag hot">Promoted</span>
+    {% else %}<button type="button" class="btn tiny ghost" data-promote-open="{{ d.item_id }}" aria-label="Promote {{ d.name }}">Promo</button>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro booking_alert() -%}
+{% if alert %}
+<div class="booking-alert{{ '' if state.booking_notification_visible else ' is-hidden' }}" id="bookingAlert" role="status">
+  <div class="ba-card" {{ '' if state.booking_notification_visible else 'hidden' }}>
+    <p>🔔 <b>{{ alert.name }}</b> booked a table of {{ alert.party }}
+      {{ 'today' if alert.is_today else 'on ' ~ alert.day_name }} at {{ alert.time_text }}
+      <span class="tag {{ 'good' if alert.status == 'Confirmed' else '' }}">{{ alert.status }}</span></p>
+    <div class="row gap">
+      <button type="button" class="btn tiny ghost" data-alert-toggle aria-pressed="false">Hide Notification</button>
+      <a class="btn tiny primary" href="{{ url_for('restaurant_dashboard.dashboard') }}#bookings">Manage Bookings</a>
+    </div>
+  </div>
+  <button type="button" class="alert-pill" data-alert-toggle aria-pressed="true" {{ 'hidden' if state.booking_notification_visible }}>🔔 Show booking alert</button>
+</div>
+{% endif %}
+{%- endmacro %}
