@@ -105,6 +105,7 @@ Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripSt
 | PRD item | Where |
 |----------|-------|
 | FR1 Location & destination selection | Trip form (preset list, Q picker, pin + Google Maps, landmark cards) |
+| Multiple destinations (brief: 2–3 destinations) | **Trip plan**: To + up to 3 more stops with nights each (Add stop on the home form or Search). Search has a stop switcher; each stop shows its one-way leg fares (plus the trip home on the last stop), stays, food and sights for its own dates. The itinerary syncs a block per stop and a travel block per leg |
 | FR2 Two-way fares in PKR | Results → Fares (flight / bus / train / private car, child discount) |
 | FR3 Stay recommendations | Results → Stays: *Recommended for you* top picks + a Match % on every stay (hotel, lodge, guesthouse, camping) with reasons and a score breakdown (`stay_service.py`) |
 | FR4 Filter by price, nearest tourist spot, rating | Results → Stays: price slider, min rating (live, incl. new reviews), type, and distance to **any** tourist spot in the city (real coordinates) with *Within 1/3/5/10 km* |

@@ -691,3 +691,28 @@ progress.occ-bar.thin { height: .5em; border-width: 1px; }
 progress.occ-bar::-webkit-progress-bar { background: #fff; }
 progress.occ-bar::-webkit-progress-value { background: repeating-linear-gradient(45deg, var(--green), var(--green) 6px, #138a64 6px, #138a64 12px); transition: width .4s; }
 progress.occ-bar::-moz-progress-bar { background: repeating-linear-gradient(45deg, var(--green), var(--green) 6px, #138a64 6px, #138a64 12px); }
+
+/* ---------------- Trip plan (multiple destinations) ---------------- */
+.plan-strip { display: flex; align-items: center; gap: .3em; overflow-x: auto; padding: .5em 1em; background: #fff; border-bottom: 1px solid var(--line); font-size: .85em; scrollbar-width: thin; }
+.plan-stop { display: flex; flex-direction: column; flex: none; padding: .3em .65em; border: 1.5px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--ink); line-height: 1.2; }
+.plan-stop small { color: var(--muted); font-size: .78em; }
+.plan-stop.on { background: var(--green); border-color: var(--green); color: #fff; }
+.plan-stop.on small { color: #d7efe4; }
+.plan-end { flex: none; font-weight: 700; color: var(--muted); }
+.plan-arrow { flex: none; color: var(--muted); }
+.plan-strip > .plan-arrow:nth-last-child(2) { display: none; }
+.plan-strip .plan-end + .plan-edit, .plan-edit { flex: none; margin-left: .3em; }
+.plan-note { margin: .6em 1em 0; font-size: .8em; color: var(--green-dark); }
+.leg-title { font-size: .95em; margin: .8em 0 .2em; }
+.panel .leg-title:first-child { margin-top: 0; }
+.plan-inline { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; flex: 1; min-width: 0; }
+.plan-list { list-style: none; padding: 0; margin: .4em 0 .8em; border-left: 3px solid var(--green-soft); }
+.plan-row { display: flex; align-items: center; gap: .5em; padding: .5em .4em .5em .7em; border-bottom: 1px solid var(--line); font-size: .9em; }
+.plan-row.end { color: var(--muted); }
+.plan-num { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--green); color: #fff; font-size: .8em; font-weight: 700; flex: none; }
+.stepper.mini { display: inline-flex; align-items: center; gap: .3em; }
+.stepper.mini .step { width: 1.6em; height: 1.6em; }
+.plan-move { display: inline-flex; gap: .1em; }
+.plan-add { align-items: flex-end; margin-bottom: .4em; }
+.plan-add select, .plan-add input { border: 1.5px solid var(--line); border-radius: 10px; padding: .5em; font-size: 1em; background: #fff; }
+.plan-add input { width: 4.5em; }

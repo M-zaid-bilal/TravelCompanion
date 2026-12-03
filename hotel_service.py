@@ -103,11 +103,11 @@ def booking_total(state, booking):
                for i in range(booking["nights"]))
 
 
-def customer_summary(state):
-    """What travellers see on the Margalla View Hotel card in Customer -> Stays."""
+def customer_summary(state, start_iso=None, end_iso=None):
+    """What travellers see on the Margalla View Hotel card in Customer -> Stays (for a stop's dates)."""
     try:
-        start = dt.date.fromisoformat(state.start_date)
-        end = max(start + dt.timedelta(days=1), dt.date.fromisoformat(state.end_date))
+        start = dt.date.fromisoformat(start_iso or state.start_date)
+        end = max(start + dt.timedelta(days=1), dt.date.fromisoformat(end_iso or state.end_date))
     except ValueError:
         start, end = today(), today() + dt.timedelta(days=1)
     rooms_left = len(free_rooms(state, "standard", start, end))

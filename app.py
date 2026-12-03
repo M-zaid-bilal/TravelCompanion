@@ -24,7 +24,7 @@ import services
 import stay_service
 from helpers import current_state, fail, needs_account, needs_network, ok, payload
 from mock_data import CITIES, TRENDING, all_dining, all_sights, all_stays
-from state import create_share_token, reset_state, state_for_token
+from state import MAX_DESTINATIONS, create_share_token, reset_state, state_for_token
 from views.restaurant_dashboard import bp as restaurant_dashboard_bp
 from views.restaurant_menu import bp as restaurant_menu_bp
 from views.hotel_dashboard import bp as hotel_dashboard_bp
@@ -155,43 +155,71 @@ def results():
            "sorts": stay_service.SORTS, "stay_types": stay_service.STAY_TYPES, "min_ratings": stay_service.MIN_RATINGS,
            "distance_limits": stay_service.DISTANCE_LIMITS, "dining_sorts": DINING_SORTS,
            "trending": trending_sections(state)}
-    if state.to_city and not state.offline_mode:
+    if "stop" in request.args:
+        state.active_stop = _number(request.args.get("stop"), 0, int)
+    stop = state.current_stop()       # the destination being searched (trip plan switcher)
+    ctx.update(plan=state.plan(), stop=stop, multi=state.is_multi(),
+               max_destinations=MAX_DESTINATIONS)
+    if stop and not state.offline_mode:
+        city = stop["city"]
         # Recommender signal: count a search once per destination + start date
-        search_key = f"{state.to_city}:{state.start_date}"
+        search_key = f"{city}:{stop['start']}"
         if state.last_search_key != search_key:
             state.last_search_key = search_key
-            recommender.log_city(state, state.to_city, "search")
+            recommender.log_city(state, city, "search")
         # Partner listings managed on the owner side (live rate, rooms left, offers, promotions)
-        hotel_live = hotel_service.customer_summary(state) if state.to_city == state.hotel_profile["city"] else None
+        hotel_live = (hotel_service.customer_summary(state, stop["start"], stop["end"])
+                      if city == state.hotel_profile["city"] else None)
         overrides = ({state.hotel_profile["id"]: {"price": hotel_live["rate"], "live": True,
                                                   "sold_out": hotel_live["sold_out"]}} if hotel_live else None)
-        ceiling = stay_service.price_ceiling(state.to_city, overrides)
+        ceiling = stay_service.price_ceiling(city, overrides)
         max_price = _number(request.args.get("max_price"), ceiling, int)
-        found = stay_service.search(state, state.to_city, sort, max_price if max_price < ceiling else None, min_rating,
-                                    stay_type, spot_id, max_km, overrides)
+        found = stay_service.search(state, city, sort, max_price if max_price < ceiling else None, min_rating,
+                                    stay_type, spot_id, max_km, overrides, nights=stop["nights"])
         filters_on = bool(stay_type or spot_id or max_km or min_rating or max_price < ceiling)
         ctx.update(
             hotel_live=hotel_live,
             partner_hotel_id=state.hotel_profile["id"],
-            restaurant_live=restaurant_service.customer_summary(state) if state.to_city == state.restaurant_profile["city"] else None,
+            restaurant_live=restaurant_service.customer_summary(state) if city == state.restaurant_profile["city"] else None,
             partner_restaurant_id=state.restaurant_profile["id"],
-            fares=services.estimate_fares(state.from_city, state.to_city, state.adults, state.children_under_10),
-            distance=services.distance_km(state.from_city, state.to_city) if state.from_city else 0,
-            prebook_error=services.booking_window_error(dt.date.fromisoformat(state.start_date),
-                                                        dt.date.fromisoformat(state.end_date), "Hotel bookings"),
+            fare_legs=fare_legs(state, stop),
+            prebook_error=services.booking_window_error(dt.date.fromisoformat(stop["start"]),
+                                                        dt.date.fromisoformat(stop["end"]), "Hotel bookings"),
             found=found, stays=found["stays"], ceiling=ceiling, max_price=max_price, filters_on=filters_on,
-            dining=dining_results(state, cuisine, dsort),
-            cuisines=services.cuisines(state.to_city),
-            sights=services.sights_for(state.to_city),
+            dining=dining_results(state, city, cuisine, dsort),
+            cuisines=services.cuisines(city),
+            sights=services.sights_for(city),
         )
     return render_template("results.html", **ctx)
 
 
-def dining_results(state, cuisine, sort):
+def fare_legs(state, stop):
+    """
+    FR2 fares for the stop being searched.
+    Single destination: one two-way leg (From <-> To).
+    Trip plan: the one-way leg into this stop, plus the leg home on the last stop.
+    """
+    if not state.from_city:
+        return []
+    if not state.is_multi():
+        pairs = [(state.from_city, stop["city"], stop["start"], False)]
+    else:
+        pairs = [(stop["from"], stop["city"], stop["start"], True)]
+        if stop["index"] == len(state.plan()) - 1:
+            pairs.append((stop["city"], state.from_city, stop["end"], True))
+    legs = []
+    for a, b, when, one_way in pairs:
+        legs.append({"from": a, "to": b, "date": when, "one_way": one_way, "key": f"{a}>{b}",
+                     "km": services.distance_km(a, b),
+                     "options": services.estimate_fares(a, b, state.adults, state.children_under_10, one_way)})
+    return legs
+
+
+def dining_results(state, city, cuisine, sort):
     """FR10 restaurants with live ratings from reviews (reviews.py)."""
     party = reviews.party_trip_type(state)
     items = [dict(d, **reviews.live_fields(state, "dining", d["id"], party))
-             for d in services.filter_dining(state.to_city, cuisine)]
+             for d in services.filter_dining(city, cuisine)]
     keys = {"rating": lambda d: (-d["rating"], -d["reviews"]), "reviews": lambda d: -d["reviews"],
             "price": lambda d: d["price_for_two"], "near": lambda d: d["km"]}
     return sorted(items, key=keys[sort])
@@ -348,8 +376,14 @@ def api_trip():
     errors = services.validate_trip(data)
     if errors:
         return fail(next(iter(errors.values())), errors=errors)
+    before = {key: getattr(state, key) for key in data}
     for key, value in data.items():
         setattr(state, key, value)
+    plan_error = state.after_trip_change(before["start_date"], before["end_date"])
+    if plan_error:
+        for key, value in before.items():
+            setattr(state, key, value)
+        return fail(plan_error)
     return ok(trip=dict(data, max_budget_pkr=state.max_budget_pkr), nights=state.nights(),
               summary=trip_summary(state))
 
@@ -357,8 +391,38 @@ def api_trip():
 def trip_summary(state):
     frm = CITIES[state.from_city]["name"] if state.from_city else "Anywhere"
     to = CITIES[state.to_city]["name"] if state.to_city else "Choose destination"
+    if state.is_multi():
+        to = " → ".join(CITIES[c]["name"] for c in state.plan_cities()) + (f" → {frm}" if state.from_city else "")
     kids = f" + {state.children_under_10} child" + ("ren" if state.children_under_10 != 1 else "") if state.children_under_10 else ""
     return f"{frm} → {to} · {services.nice_date(state.start_date)}–{services.nice_date(state.end_date)} · {state.adults} adult{'s' if state.adults != 1 else ''}{kids}"
+
+
+@app.post("/api/plan")
+def api_plan():
+    """Trip plan editor: add / remove / move a stop, or change its nights. Itinerary syncs."""
+    state = current_state()
+    data = payload()
+    action = data.get("action")
+    index = _number(data.get("index"), -1, int)
+    if action == "add":
+        error = state.plan_add_stop(data.get("city"), _number(data.get("nights"), 2, int))
+        message = None if error else f"{CITIES[data['city']]['name']} added to your trip plan"
+    elif action == "remove":
+        name = CITIES[state.plan()[index]["city"]]["name"] if 0 <= index < len(state.plan()) else ""
+        error = state.plan_remove_stop(index)
+        message = f"{name} removed from your trip plan"
+    elif action == "move":
+        error = state.plan_move_stop(index, _number(data.get("delta"), 0, int))
+        message = "Trip plan reordered"
+    elif action == "nights":
+        error = state.plan_set_nights(index, _number(data.get("nights"), 0, int))
+        message = "Nights updated"
+    else:
+        return fail("Unknown trip plan action")
+    if error:
+        return fail(error)
+    return ok(message=message + ". Itinerary updated.", plan=state.plan(), summary=trip_summary(state),
+              start_date=state.start_date, end_date=state.end_date, count=state.item_count())
 
 
 @app.post("/api/destination/select")
@@ -370,7 +434,10 @@ def api_select_destination():
         return fail("Unknown destination")
     if dest["city"] == state.from_city:
         return fail(f"You are already travelling from {CITIES[dest['city']]['name']}. Change From first.")
+    if dest["city"] in [s["city"] for s in state.stops]:
+        return fail(f"{CITIES[dest['city']]['name']} is already a stop on your trip plan.")
     state.to_city = dest["city"]
+    state.sync_plan_blocks()
     recommender.log_interaction(state, dest["id"], "view")
     return ok(to_city=dest["city"], to_name=CITIES[dest["city"]]["name"], summary=trip_summary(state),
               results_url=url_for("results"))
@@ -419,9 +486,11 @@ def api_itinerary_add():
     kind, item_id = data.get("type"), data.get("id")
     if kind == "stay":
         hotel_booking = None
+        stay_city = all_stays().get(item_id, {}).get("city", state.to_city)
+        stay_start, stay_end = state.dates_for_city(stay_city)
         if data.get("prebook"):
-            window_error = services.booking_window_error(dt.date.fromisoformat(state.start_date),
-                                                         dt.date.fromisoformat(state.end_date), "Hotel bookings")
+            window_error = services.booking_window_error(dt.date.fromisoformat(stay_start),
+                                                         dt.date.fromisoformat(stay_end), "Hotel bookings")
             if window_error:
                 return fail(window_error)
         if item_id == state.hotel_profile["id"] and data.get("prebook"):
@@ -429,7 +498,8 @@ def api_itinerary_add():
             if state.offline_mode:
                 return fail("You are offline.", 503)
             hotel_booking = state.add_hotel_booking(state.profile["name"], state.profile["phone"], "standard",
-                                                    state.start_date, max(1, state.nights()))
+                                                    stay_start, max(1, (dt.date.fromisoformat(stay_end)
+                                                                        - dt.date.fromisoformat(stay_start)).days))
             if not hotel_booking:
                 return fail("Margalla View Hotel has no Standard rooms left for these dates.")
         block, error = state.add_stay(item_id, prebook=bool(data.get("prebook")))
@@ -446,12 +516,25 @@ def api_itinerary_add():
     elif kind == "fare":
         if state.offline_mode:
             return fail("You are offline.", 503)
-        options = services.estimate_fares(state.from_city, state.to_city, state.adults, state.children_under_10)
-        option = next((o for o in options if o["id"] == item_id), None)
-        if not option:
-            return fail("That fare is no longer available. Refresh results.")
-        state.add_fare(option)
-        error, msg = None, f"{option['carrier']} outbound + return added"
+        leg = str(data.get("leg") or "")
+        if state.is_multi() and ">" in leg:
+            a_id, b_id = leg.split(">", 1)
+            if a_id not in CITIES or b_id not in CITIES:
+                return fail("Unknown leg")
+            options = services.estimate_fares(a_id, b_id, state.adults, state.children_under_10, one_way=True)
+            option = next((o for o in options if o["id"] == item_id), None)
+            if not option:
+                return fail("That fare is no longer available. Refresh results.")
+            if not state.set_leg_fare(a_id, b_id, option, option["total"]):
+                return fail("That leg is no longer on your trip plan. Refresh results.")
+            error, msg = None, f"{option['carrier']} added for {CITIES[a_id]['name']} → {CITIES[b_id]['name']}"
+        else:
+            options = services.estimate_fares(state.from_city, state.to_city, state.adults, state.children_under_10)
+            option = next((o for o in options if o["id"] == item_id), None)
+            if not option:
+                return fail("That fare is no longer available. Refresh results.")
+            state.add_fare(option)
+            error, msg = None, f"{option['carrier']} outbound + return added"
     else:
         return fail("Unknown item type")
     if error:

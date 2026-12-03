@@ -167,7 +167,7 @@ def score_stay(stay, ctx):
 # FR3 + FR4 - search
 # ---------------------------------------------------------------------------
 def search(state, city_id, sort="match", max_price=None, min_rating=0.0, stay_type="", spot_id="", max_km=None,
-           overrides=None):
+           overrides=None, nights=None):
     """
     overrides: {stay_id: {field: value}} for partner hotels whose rate and
     availability come live from the Hotel Owner side.
@@ -177,7 +177,7 @@ def search(state, city_id, sort="match", max_price=None, min_rating=0.0, stay_ty
     spot = sights.get(spot_id) if spot_id else None
     planned = planned_spots(state, city_id)
     party = reviews.party_trip_type(state)
-    nights = max(1, state.nights())
+    nights = max(1, nights if nights is not None else state.nights())
     rooms = max(1, math.ceil(state.adults / 2))
 
     rows = []

@@ -23,6 +23,8 @@ from mock_data import (CITIES, CURRENT_BOOKINGS, DEFAULT_PROFILE, HOTEL_BOOKINGS
                        SEED_OWNER_REPLIES, all_dining, all_sights, all_stays, trending_by_id)
 
 ISO = "%Y-%m-%d"
+MAX_DESTINATIONS = 4          # To + up to 3 more stops (the brief asks for 2-3 destinations)
+STOP_NIGHTS = (1, 14)
 
 
 def parse_date(value):
@@ -137,6 +139,11 @@ class TripState:
     to_city: str = ""
     adults: int = 2
     children_under_10: int = 1
+    # Multi-destination trip plan: From -> To -> stops... -> back to From.
+    # To is the first destination; "stops" are the extra ones in order.
+    stops: list = field(default_factory=list)          # [{"city": "gilgit", "nights": 2}, ...]
+    to_nights: int = 2                                  # nights at To when the trip has extra stops
+    active_stop: int = 0                                # stop shown in Search results
     max_budget_pkr: int | None = None          # optional budget (two-way fare for the whole party)
     rec_history: list = field(default_factory=list)   # (destination_id, action) for the recommender
     last_search_key: str = ""
@@ -210,6 +217,196 @@ class TripState:
         return [{"label": l, "kind": "city"} for l in city_legs] + \
                [{"label": l, "kind": "transit"} for l in transit_legs]
 
+    # ----- multi-destination trip plan --------------------------------------
+    def is_multi(self):
+        return bool(self.to_city and self.stops)
+
+    def plan(self):
+        """Every destination with its dates: [{index, city, from, start, end, nights}]."""
+        if not self.to_city:
+            return []
+        if not self.stops:
+            return [{"index": 0, "city": self.to_city, "from": self.from_city, "start": self.start_date,
+                     "end": self.end_date, "nights": self.nights()}]
+        out, day, prev = [], parse_date(self.start_date), self.from_city
+        for i, s in enumerate([{"city": self.to_city, "nights": self.to_nights}] + self.stops):
+            end = day + dt.timedelta(days=s["nights"])
+            out.append({"index": i, "city": s["city"], "from": prev, "start": day.isoformat(),
+                        "end": end.isoformat(), "nights": s["nights"]})
+            prev, day = s["city"], end
+        return out
+
+    def plan_cities(self):
+        return [p["city"] for p in self.plan()]
+
+    def stop_for_city(self, city_id):
+        return next((p for p in self.plan() if p["city"] == city_id), None)
+
+    def dates_for_city(self, city_id):
+        """A stop's own dates when the city is on the plan, otherwise the trip dates."""
+        stop = self.stop_for_city(city_id) if self.is_multi() else None
+        return (stop["start"], stop["end"]) if stop else (self.start_date, self.end_date)
+
+    def current_stop(self):
+        plan = self.plan()
+        if not plan:
+            return None
+        self.active_stop = min(max(0, self.active_stop), len(plan) - 1)
+        return plan[self.active_stop]
+
+    def _set_plan(self, items):
+        """items = full ordered list [{"city", "nights"}]; first becomes To."""
+        self.to_city, self.to_nights = items[0]["city"], items[0]["nights"]
+        self.stops = [dict(s) for s in items[1:]]
+        if self.stops:
+            self.end_date = self.plan()[-1]["end"]
+        else:
+            self.end_date = (parse_date(self.start_date) + dt.timedelta(days=self.to_nights)).isoformat()
+        self.active_stop = min(self.active_stop, len(items) - 1)
+        self.sync_plan_blocks()
+
+    def _plan_items(self):
+        first_nights = self.to_nights if self.stops else max(STOP_NIGHTS[0], min(STOP_NIGHTS[1], self.nights() or 1))
+        return [{"city": self.to_city, "nights": first_nights}] + [dict(s) for s in self.stops]
+
+    def plan_add_stop(self, city_id, nights=2):
+        if not self.to_city:
+            return "Choose your first destination (To) before adding stops."
+        if city_id not in CITIES:
+            return "Pick a city from the list."
+        if city_id == self.from_city:
+            return f"{CITIES[city_id]['name']} is where you start. The trip returns there at the end."
+        items = self._plan_items()
+        if city_id in [s["city"] for s in items]:
+            return f"{CITIES[city_id]['name']} is already on your trip plan."
+        if len(items) >= MAX_DESTINATIONS:
+            return f"A trip plan can have up to {MAX_DESTINATIONS} destinations."
+        items.append({"city": city_id, "nights": max(STOP_NIGHTS[0], min(STOP_NIGHTS[1], int(nights)))})
+        self._set_plan(items)
+        return None
+
+    def plan_remove_stop(self, index):
+        items = self._plan_items()
+        if not 0 <= index < len(items):
+            return "Unknown stop."
+        if len(items) == 1:
+            return "Your trip needs at least one destination. Change To instead."
+        items.pop(index)
+        self._set_plan(items)
+        return None
+
+    def plan_move_stop(self, index, delta):
+        items = self._plan_items()
+        j = index + delta
+        if not (0 <= index < len(items) and 0 <= j < len(items)):
+            return "That stop can't move further."
+        items[index], items[j] = items[j], items[index]
+        if self.active_stop in (index, j):
+            self.active_stop = j if self.active_stop == index else index
+        self._set_plan(items)
+        return None
+
+    def plan_set_nights(self, index, nights):
+        items = self._plan_items()
+        if not 0 <= index < len(items):
+            return "Unknown stop."
+        if not STOP_NIGHTS[0] <= nights <= STOP_NIGHTS[1]:
+            return f"Nights per stop must be between {STOP_NIGHTS[0]} and {STOP_NIGHTS[1]}."
+        if len(items) == 1:
+            return "Use the trip dates to change the length of a single-destination trip."
+        items[index]["nights"] = nights
+        self._set_plan(items)
+        return None
+
+    def after_trip_change(self, old_start, old_end):
+        """Keep the plan consistent when the trip form changes dates / cities."""
+        if not self.is_multi():
+            self.sync_plan_blocks()
+            return None
+        if self.from_city in [s["city"] for s in self.stops]:
+            return "From can't also be a stop on your trip plan."
+        if self.to_city in [s["city"] for s in self.stops]:
+            return "That city is already a later stop on your trip plan."
+        if self.end_date != old_end and self.start_date == old_start:
+            # Return date moved: the last stop absorbs the change
+            last = self.plan()[-1]
+            nights = (parse_date(self.end_date) - parse_date(last["start"])).days
+            if nights < STOP_NIGHTS[0]:
+                return f"The return date must leave at least one night in {CITIES[last['city']]['name']}."
+            self.stops[-1]["nights"] = min(STOP_NIGHTS[1], nights)
+        self.end_date = self.plan()[-1]["end"]
+        self.sync_plan_blocks()
+        return None
+
+    def sync_plan_blocks(self):
+        """
+        Itinerary <- trip plan. One city block per stop (source "plan") and one
+        travel block per leg (source "plan-leg"), including the leg home.
+        Blocks you already filled keep their stay, sights, dining and notes; a
+        stop that is removed only loses its block when nothing was added to it.
+        """
+        plan = self.plan() if self.is_multi() else []
+        keep = set()
+        for p in plan:
+            city = CITIES[p["city"]]
+            block = next((b for b in self.blocks if b.get("source") == "plan" and b["city"] == p["city"]), None)
+            if block is None:
+                block = {"id": new_id("b"), "kind": "plan", "city": p["city"], "leg": city["short"],
+                         "title": city["name"], "stay": None, "events": [], "sights": [], "dining": [],
+                         "notes": "", "offline": False, "source": "plan"}
+                self.blocks.append(block)
+            block["start"], block["end"] = p["start"], p["end"]
+            if block["stay"]:
+                block["stay"]["nights"] = p["nights"]
+            for e in block["events"]:
+                if e["kind"] == "checkin":
+                    e["date"] = p["start"]
+                elif e["kind"] == "checkout":
+                    e["date"] = p["end"]
+            keep.add(block["id"])
+        legs = [(p["from"], p["city"], p["start"]) for p in plan]
+        if plan and self.from_city:
+            legs.append((plan[-1]["city"], self.from_city, plan[-1]["end"]))
+        for a_id, b_id, when in legs:
+            if not a_id:
+                continue
+            a, b = CITIES[a_id], CITIES[b_id]
+            block = next((x for x in self.blocks if x.get("source") == "plan-leg"
+                          and x.get("leg_key") == f"{a_id}>{b_id}"), None)
+            if block is None:
+                block = {"id": new_id("b"), "kind": "transit", "city": b_id, "leg": f"{a['short']} - {b['short']}",
+                         "title": f"Travel · {a['name']} → {b['name']}", "stay": None, "sights": [], "dining": [],
+                         "offline": False, "source": "plan-leg", "leg_key": f"{a_id}>{b_id}",
+                         "notes": "Pick transport in Search → Fares for this stop.",
+                         "events": [{"id": new_id("e"), "date": when, "time": "", "kind": "transit",
+                                     "text": f"Travel {a['name']} → {b['name']} (transport not chosen yet)"}]}
+                self.blocks.append(block)
+            block["start"] = block["end"] = when
+            for e in block["events"]:
+                e["date"] = when
+            keep.add(block["id"])
+        cleaned = []
+        for b in self.blocks:
+            if b["id"] in keep or b.get("source") not in ("plan", "plan-leg"):
+                cleaned.append(b)
+            elif b.get("source") == "plan" and (b["stay"] or b["events"] or b["sights"] or b["dining"] or b["notes"]):
+                b["source"] = "search"          # stop removed, but keep what the traveller added
+                cleaned.append(b)
+        self.saved_itinerary["blocks"] = cleaned
+        self._sort_blocks()
+
+    def set_leg_fare(self, a_id, b_id, option, one_way_total):
+        """Fare 'Add' on a multi-stop trip: fills in the travel block for that leg."""
+        block = next((x for x in self.blocks if x.get("source") == "plan-leg" and x.get("leg_key") == f"{a_id}>{b_id}"), None)
+        if block is None:
+            return None
+        a, b = CITIES[a_id], CITIES[b_id]
+        block["title"] = f"{option['mode_label']} · {a['name']} → {b['name']}"
+        block["events"] = [{"id": new_id("e"), "date": block["start"], "time": option.get("depart", "09:00"),
+                            "kind": "transit", "text": f"{option['carrier']} ({option['mode_label']}) {a['code']} → {b['code']}"}]
+        block["notes"] = f"Estimated one-way total PKR {one_way_total:,} for the group."
+        return block
+
     def block_for_date(self, date_str):
         """Prefer a stay/plan block over a transit block when both cover the date."""
         hits = [b for b in self.blocks if b["start"] <= date_str <= b["end"]]
@@ -232,8 +429,9 @@ class TripState:
 
     def ensure_city_block(self, city_id, start=None, end=None, source="search"):
         """Return the block for city_id that overlaps the trip dates, creating it if needed."""
-        start = start or self.start_date
-        end = end or self.end_date
+        stop_start, stop_end = self.dates_for_city(city_id)
+        start = start or stop_start
+        end = end or stop_end
         for b in self.blocks:
             if b["city"] == city_id and b["kind"] != "transit" and not (b["end"] < start or b["start"] > end):
                 return b, False

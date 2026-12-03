@@ -103,9 +103,10 @@ def _round100(x):
     return int(round(x / 100.0)) * 100
 
 
-def estimate_fares(from_id, to_id, adults, children):
+def estimate_fares(from_id, to_id, adults, children, one_way=False):
     """
     Returns a list of transport options sorted by group total.
+    one_way=True prices a single leg of a multi-stop trip (half the two-way price).
     Children under 10 pay 75% on flights and 50% on bus / train.
     Private car is priced per vehicle (4 seats each).
     """
@@ -171,10 +172,22 @@ def estimate_fares(from_id, to_id, adults, children):
                 "total": per_vehicle * vehicles, "duration": f"{road_km / 45:.0f} h each way", "depart": "06:00",
             })
 
+    if one_way:
+        for o in options:
+            o["per_adult"] = _round100(o["per_adult"] / 2)
+            o["per_child"] = _round100(o["per_child"] / 2)
+            o["total"] = (o["per_adult"] * vehicles_or(o, adults, children) if o["mode"] == "car"
+                          else o["per_adult"] * adults + o["per_child"] * children)
+            o["one_way"] = True
     options.sort(key=lambda o: o["total"])
     if options:
         options[0]["cheapest"] = True
     return options
+
+
+def vehicles_or(option, adults, children):
+    """Private car is priced per vehicle (4 seats each)."""
+    return max(1, math.ceil((adults + children) / 4))
 
 
 # ---------------------------------------------------------------------------

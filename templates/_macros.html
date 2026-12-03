@@ -200,6 +200,15 @@
     </div>
   </div>
   {% endfor %}
+  {% if state.to_city %}
+  <div class="field-row">
+    <span class="field-label">Stops</span>
+    <div class="plan-inline">
+      {% if state.is_multi() %}<span class="small">{% for p in state.plan() %}{{ cities[p.city].name }} ({{ p.nights }}n){{ ' → ' if not loop.last }}{% endfor %}</span>{% else %}<span class="muted small">Visiting more than one place?</span>{% endif %}
+      <button type="button" class="btn tiny ghost" data-open="plan">{{ icon("edit" if state.is_multi() else "plus", "inline") }} {{ 'Edit trip plan' if state.is_multi() else 'Add stop' }}</button>
+    </div>
+  </div>
+  {% endif %}
   <div class="field-row people-row">
     <span class="field-label" id="lblPeople">No. of people</span>
     <div class="people" role="group" aria-labelledby="lblPeople">

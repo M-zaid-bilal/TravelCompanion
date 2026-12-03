@@ -653,6 +653,7 @@
       type: btn.dataset.add,
       id: btn.dataset.id,
       prebook: Boolean(btn.dataset.prebook),
+      leg: btn.dataset.leg || "",
     });
     if (!res.ok) return;
     btn.classList.add("btn-added");

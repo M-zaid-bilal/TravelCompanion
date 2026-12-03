@@ -8,13 +8,28 @@
   <div class="grow">
     <small class="eyebrow">Search results</small>
     <p class="trip-chip">
-      <b>{{ cities[state.from_city].name if state.from_city else "Anywhere" }} → {{ cities[state.to_city].name if state.to_city else "?" }}</b><br>
+      <b>{{ cities[state.from_city].name if state.from_city else "Anywhere" }}{% for p in plan %} → {{ cities[p.city].name }}{% endfor %}{% if multi and state.from_city %} → {{ cities[state.from_city].name }}{% endif %}{% if not plan %} → ?{% endif %}</b><br>
       {{ state.start_date|nice_date }}–{{ state.end_date|nice_date }} · {{ state.nights() }} night{{ 's' if state.nights() != 1 }} ·
       {{ state.adults }}A{% if state.children_under_10 %} + {{ state.children_under_10 }}C{% endif %}
     </p>
   </div>
   <a class="btn small ghost" href="{{ url_for(state.last_home) }}">{{ m.icon("edit") }} Edit</a>
 </header>
+{% if plan and not state.offline_mode %}
+{# Trip plan switcher: pick which destination to search. Edits sync to the itinerary. #}
+<nav class="plan-strip" aria-label="Trip plan: choose a destination to search">
+  {% if state.from_city %}<span class="plan-end">{{ cities[state.from_city].short }}</span><span class="plan-arrow" aria-hidden="true">→</span>{% endif %}
+  {% for p in plan %}
+  <a class="plan-stop{{ ' on' if p.index == stop.index }}" href="{{ url_for('results', tab=tab, stop=p.index) }}"
+     {{ 'aria-current=true' if p.index == stop.index }}>
+    <b>{{ cities[p.city].name }}</b><small>{{ p.start|nice_date }} · {{ p.nights }}n</small></a>
+  <span class="plan-arrow" aria-hidden="true">→</span>
+  {% endfor %}
+  {% if multi and state.from_city %}<span class="plan-end">{{ cities[state.from_city].short }}</span>{% endif %}
+  <button type="button" class="btn tiny ghost plan-edit" data-open="plan">{{ m.icon("plus" if not multi else "edit", "inline") }} {{ 'Add stop' if not multi else 'Edit plan' }}</button>
+</nav>
+{% if multi %}<p class="plan-note">Showing <b>{{ cities[stop.city].name }}</b>, stop {{ stop.index + 1 }} of {{ plan|length }}: {{ stop.start|nice_date }}–{{ stop.end|nice_date }}, {{ stop.nights }} night{{ 's' if stop.nights != 1 }}.</p>{% endif %}
+{% endif %}
 
 {% if state.offline_mode %}
   <div class="empty">
@@ -46,25 +61,29 @@
   <section class="panel" role="tabpanel" id="panel-fares" aria-labelledby="tab-fares" {{ '' if tab == 'fares' else 'hidden' }}>
     {% if not state.from_city %}
       <p class="empty-inline">Set <b>From</b> on the home screen to see fares.</p>
-    {% elif not fares %}
+    {% endif %}
+    {% for leg in fare_legs %}
+      {% if leg.one_way %}<h3 class="leg-title">{{ cities[leg.from].name }} → {{ cities[leg.to].name }} <small class="muted">· {{ leg.date|nice_date('%a %d %b') }}{{ ' · trip home' if leg.to == state.from_city }}</small></h3>{% endif %}
+      {% if not leg.options %}
       <p class="empty-inline">No transport found between these cities.</p>
-    {% else %}
-      <p class="muted small">{{ '%.0f'|format(distance) }} km apart · two-way prices for {{ state.adults }} adult{{ 's' if state.adults != 1 }}{% if state.children_under_10 %} and {{ state.children_under_10 }} child{{ 'ren' if state.children_under_10 != 1 }} (under-10 discount applied){% endif %}.</p>
-      {% for f in fares %}
+      {% else %}
+      <p class="muted small">{{ '%.0f'|format(leg.km) }} km apart · {{ 'one-way' if leg.one_way else 'two-way' }} prices for {{ state.adults }} adult{{ 's' if state.adults != 1 }}{% if state.children_under_10 %} and {{ state.children_under_10 }} child{{ 'ren' if state.children_under_10 != 1 }} (under-10 discount applied){% endif %}.</p>
+      {% for f in leg.options %}
       <article class="card fare">
         <div class="fare-ico mode-{{ f.mode }}">{{ m.icon({"flight": "plane", "bus": "bus", "train": "train", "car": "car"}[f.mode]) }}</div>
         <div class="grow">
           <b>{{ f.carrier }}</b> {% if f.cheapest %}<span class="tag good">Cheapest</span>{% endif %}<br>
-          <small class="muted">{{ f.mode_label }} · {{ f.duration }} · departs {{ f.depart }}</small><br>
+          <small class="muted">{{ f.mode_label }} · {{ f.duration|replace(' each way', '') if leg.one_way else f.duration }} · departs {{ f.depart }}</small><br>
           <small>{{ f.per_adult|pkr }} {{ f.unit }}{% if f.per_child %} · child {{ f.per_child|pkr }}{% endif %}</small>
         </div>
         <div class="price-col">
-          <b class="price">{{ f.total|pkr }}</b><small class="muted">total two-way</small>
-          <button class="btn small primary" data-add="fare" data-id="{{ f.id }}">{{ m.icon("plus") }} Add</button>
+          <b class="price">{{ f.total|pkr }}</b><small class="muted">total {{ 'one-way' if leg.one_way else 'two-way' }}</small>
+          <button class="btn small primary" data-add="fare" data-id="{{ f.id }}" data-leg="{{ leg.key if leg.one_way else '' }}">{{ m.icon("plus") }} Add</button>
         </div>
       </article>
       {% endfor %}
-    {% endif %}
+      {% endif %}
+    {% endfor %}
   </section>
 
   {# ---------------- FR3 / FR4: stay recommendations + filters ---------------- #}
@@ -139,7 +158,7 @@
       </div>
       <div class="price-col">
         <b class="price">{{ s.price|pkr }}</b><small class="muted">per night</small>
-        <small>{{ s.total|pkr }} for {{ state.nights() or 1 }}n × {{ s.rooms }} room{{ 's' if s.rooms != 1 }}</small>
+        <small>{{ s.total|pkr }} for {{ stop.nights or 1 }}n × {{ s.rooms }} room{{ 's' if s.rooms != 1 }}</small>
         <button class="btn small ghost" data-add="stay" data-id="{{ s.id }}">{{ m.icon("plus") }} Save</button>
         <button class="btn small primary" data-add="stay" data-id="{{ s.id }}" data-prebook="1" {{ 'disabled' if prebook_error or (is_partner and hotel_live.sold_out) }}>Pre-book</button>
       </div>
@@ -243,6 +262,7 @@
 {% block notes %}
 <ul class="notes">
   <li>Fares are two-way PKR estimates for your whole group (children under 10 get a discount).</li>
+  <li><b>Trip plan</b>: tap <b>Add stop</b> to plan e.g. Karachi → Islamabad → Gilgit. Tap a stop in the strip to see its one-way fares, stays, food and sights for its own dates. The itinerary updates by itself.</li>
   <li><b>Stays</b> start with <b>Recommended for you</b>: a Match % for your party, dates and plan, with the reasons. Open <i>why?</i> on a card for the score breakdown.</li>
   <li>Filter stays by price, minimum rating, type, and distance to <b>any tourist spot</b> (e.g. pick Faisal Mosque, then <i>Within 3 km</i>).</li>
   <li>Tap <b>“N reviews ›”</b> on any stay or restaurant to read reviews, filter by trip type or stars, mark them helpful, or write your own (rating updates live).</li>

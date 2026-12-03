@@ -130,3 +130,55 @@
   <header class="sheet-head"><h2 id="ttlReviews">{{ m.icon("star") }} <span id="reviewsTitle">Reviews</span></h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
   <div id="reviewsBody" aria-live="polite"><p class="muted">Loading reviews…</p></div>
 </section>
+
+{# ---------------- Trip plan: multiple destinations (static/js/plan.js) ---------------- #}
+{% set trip_plan = state.plan() %}
+<section class="sheet" id="modal-plan" role="dialog" aria-modal="true" aria-labelledby="ttlPlan" hidden>
+  <header class="sheet-head"><h2 id="ttlPlan">{{ m.icon("pin") }} Trip plan</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  {% if not trip_plan %}
+  <p class="muted">Choose your first destination (To) on the home screen, then add more stops here.</p>
+  {% else %}
+  <p class="muted small">Your route, in order. Stop dates follow from the start date ({{ state.start_date|nice_date('%d %b') }}) and the nights at each stop. The itinerary updates by itself.</p>
+  <ol class="plan-list">
+    {% if state.from_city %}<li class="plan-row end"><span class="grow"><b>{{ cities[state.from_city].name }}</b><br><small class="muted">Start · {{ state.start_date|nice_date('%a %d %b') }}</small></span></li>{% endif %}
+    {% for p in trip_plan %}
+    <li class="plan-row">
+      <span class="plan-num" aria-hidden="true">{{ loop.index }}</span>
+      <span class="grow"><b>{{ cities[p.city].name }}</b><br><small class="muted">{{ p.start|nice_date('%d %b') }} – {{ p.end|nice_date('%d %b') }}</small></span>
+      {% if trip_plan|length > 1 %}
+      <span class="stepper mini" role="group" aria-label="Nights in {{ cities[p.city].name }}">
+        <button type="button" class="step" data-plan="nights" data-index="{{ p.index }}" data-nights="{{ p.nights - 1 }}" aria-label="One night less in {{ cities[p.city].name }}" {{ 'disabled' if p.nights <= 1 }}>{{ m.icon("minus") }}</button>
+        <b>{{ p.nights }}n</b>
+        <button type="button" class="step" data-plan="nights" data-index="{{ p.index }}" data-nights="{{ p.nights + 1 }}" aria-label="One night more in {{ cities[p.city].name }}" {{ 'disabled' if p.nights >= 14 }}>{{ m.icon("plus") }}</button>
+      </span>
+      <span class="plan-move">
+        <button type="button" class="icon-btn mini" data-plan="move" data-index="{{ p.index }}" data-delta="-1" aria-label="Move {{ cities[p.city].name }} earlier" {{ 'disabled' if loop.first }}>↑</button>
+        <button type="button" class="icon-btn mini" data-plan="move" data-index="{{ p.index }}" data-delta="1" aria-label="Move {{ cities[p.city].name }} later" {{ 'disabled' if loop.last }}>↓</button>
+        <button type="button" class="icon-btn mini danger" data-plan="remove" data-index="{{ p.index }}" aria-label="Remove {{ cities[p.city].name }}">{{ m.icon("close") }}</button>
+      </span>
+      {% else %}<small class="muted">{{ p.nights }} night{{ 's' if p.nights != 1 }}</small>{% endif %}
+    </li>
+    {% endfor %}
+    {% if state.from_city and trip_plan|length > 1 %}<li class="plan-row end"><span class="grow"><b>{{ cities[state.from_city].name }}</b><br><small class="muted">Back home · {{ state.end_date|nice_date('%a %d %b') }}</small></span></li>{% endif %}
+  </ol>
+  {% set used = [state.from_city] + trip_plan|map(attribute='city')|list %}
+  {% if trip_plan|length < 4 %}
+  <form class="row gap plan-add" data-plan-add>
+    <label class="grow">Add a stop
+      <select name="city" required>
+        <option value="">Choose a city…</option>
+        {% for region, label in [("local", "Pakistan"), ("international", "International")] %}
+        <optgroup label="{{ label }}">{% for c in city_list if c.region == region and c.id not in used %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</optgroup>
+        {% endfor %}
+      </select></label>
+    <label>Nights<input type="number" name="nights" min="1" max="14" value="2"></label>
+    <button class="btn primary" type="submit">{{ m.icon("plus") }} Add</button>
+  </form>
+  {% else %}<p class="muted small">A trip plan can have up to 4 destinations.</p>{% endif %}
+  <p class="form-error" role="alert"></p>
+  <div class="row gap">
+    <a class="btn ghost" href="{{ url_for('itinerary') }}">Open itinerary</a>
+    <a class="btn primary" href="{{ url_for('results') }}">Search this trip</a>
+  </div>
+  {% endif %}
+</section>

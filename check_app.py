@@ -258,6 +258,48 @@ check("Guests can read but not write reviews", code == 401 and get("/reviews/sta
 post("/api/auth", {"action": "signin"})
 
 # ---------------------------------------------------------------------------
+print("\n== Trip plan: multiple destinations ==")
+get("/minimal")
+post("/api/reset", {"empty": True})
+start = (dt.date.today() + dt.timedelta(days=10))
+post("/api/trip", {"from_city": "karachi", "to_city": "islamabad", "start_date": start.isoformat(),
+                   "end_date": (start + dt.timedelta(days=3)).isoformat()})
+code, body = post("/api/plan", {"action": "add", "city": "gilgit", "nights": 2})
+check("Add a stop (Karachi → Islamabad → Gilgit)", body.get("ok") and [p["city"] for p in body.get("plan", [])] == ["islamabad", "gilgit"],
+      body.get("error", ""))
+check("Stop dates follow each other and extend the trip",
+      body["plan"][1]["start"] == body["plan"][0]["end"] and body["end_date"] == (start + dt.timedelta(days=5)).isoformat())
+check("Summary shows the whole route", "Karachi → Islamabad → Gilgit → Karachi" in body.get("summary", ""))
+code, body = post("/api/plan", {"action": "add", "city": "karachi"})
+check("Start city can't be a stop", code == 400)
+code, body = post("/api/plan", {"action": "add", "city": "gilgit"})
+check("Same city can't be added twice", code == 400)
+page = get("/itinerary").data.decode()
+check("Itinerary gets a block per stop and a travel block per leg",
+      all(f'data-leg="{x}"' in page for x in ("ISB", "Glt", "Khi - ISB", "ISB - Glt", "Glt - Khi")))
+page = get("/results?stop=1&tab=fares").data.decode()
+check("Search switcher shows the chosen stop", 'class="plan-stop on"' in page and "stop 2 of 2" in page)
+check("Last stop shows the leg in and the trip home (one-way)", "Islamabad → Gilgit" in page and "trip home" in page and "total one-way" in page)
+code, body = post("/api/itinerary/add", {"type": "fare", "id": "fl-0", "leg": "islamabad>gilgit"})
+check("Add a fare for one leg", body.get("ok"), body.get("error", ""))
+check("Leg block shows the chosen transport", "PIA (Flight) ISB → GIL" in get("/itinerary").data.decode())
+code, body = post("/api/itinerary/add", {"type": "stay", "id": "isb-serena"})
+page = get("/itinerary").data.decode()
+check("Stay is saved into the right stop", "Serena Hotel Islamabad" in page)
+code, body = post("/api/plan", {"action": "nights", "index": 0, "nights": 4})
+check("Change nights: later stops move", body.get("ok") and body["plan"][1]["start"] == (start + dt.timedelta(days=4)).isoformat())
+code, body = post("/api/plan", {"action": "move", "index": 1, "delta": -1})
+check("Reorder stops", body.get("ok") and body["plan"][0]["city"] == "gilgit")
+code, body = post("/api/trip", {"end_date": (start + dt.timedelta(days=8)).isoformat()})
+check("New return date lengthens the last stop", body.get("ok"), body.get("error", ""))
+code, body = post("/api/trip", {"to_city": "islamabad"})
+check("To can't duplicate a later stop", code == 400 and "later stop" in body.get("error", ""))
+code, body = post("/api/plan", {"action": "remove", "index": 0})
+check("Remove a stop: back to one destination", body.get("ok") and len(body["plan"]) == 1)
+check("Saved stay survives the plan change", "Serena Hotel Islamabad" in get("/itinerary").data.decode())
+check("Single-destination fares are two-way again", "total two-way" in get("/results?tab=fares").data.decode())
+
+# ---------------------------------------------------------------------------
 print("\n== Offline mode ==")
 post("/api/ui", {"key": "offline_mode", "value": True})
 code, body = post("/api/share")
