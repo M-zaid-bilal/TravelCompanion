@@ -1,0 +1,126 @@
+{% import "_macros.html" as m with context %}
+{# ---------------------------------------------------------------------------
+   Utility panel modals (bottom sheets) shared by every view:
+   Profile, Change Password, Share Itinerary, Google Calendar, Invite,
+   plus the City picker (Q icon) and Google Maps preview (pin icon).
+--------------------------------------------------------------------------- #}
+
+{# ---------------- Profile (FR9) ---------------- #}
+<section class="sheet" id="modal-profile" role="dialog" aria-modal="true" aria-labelledby="ttlProfile" hidden>
+  <header class="sheet-head"><h2 id="ttlProfile">Profile</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  {% if state.guest %}
+  <div class="guest-box">
+    <div class="avatar big">?</div>
+    <p><b>Browsing as guest.</b> You can search and plan, but sharing, inviting, calendar sync and password changes need an account.</p>
+    <button class="btn primary block" data-auth="signin">{{ m.icon("user") }} Sign in as {{ state.profile.name }}</button>
+  </div>
+  {% else %}
+  <div class="profile-head">
+    <div class="avatar big" id="profileInitials">{{ state.profile.name.split()|map('first')|join }}</div>
+    <div><b id="profileName">{{ state.profile.name }}</b><br><small class="muted">{{ state.profile.email }} · member since {{ state.profile.member_since }}</small></div>
+  </div>
+  <form class="stack" data-form="profile">
+    <label>Full name<input name="name" value="{{ state.profile.name }}" required minlength="2"></label>
+    <label>Mobile number<input name="phone" value="{{ state.profile.phone }}" placeholder="0300-1234567"></label>
+    <label>Email<input value="{{ state.profile.email }}" disabled></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Save profile</button>
+  </form>
+  <div class="row gap">
+    <button class="btn ghost" data-open="password">{{ m.icon("lock") }} Change password</button>
+    <button class="btn ghost danger" data-auth="signout">{{ m.icon("logout") }} Sign out (guest)</button>
+  </div>
+  {% endif %}
+</section>
+
+{# ---------------- Change password ---------------- #}
+<section class="sheet" id="modal-password" role="dialog" aria-modal="true" aria-labelledby="ttlPwd" hidden>
+  <header class="sheet-head"><h2 id="ttlPwd">Change password</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form class="stack" data-form="password">
+    <label>Current password
+      <span class="pwd"><input type="password" name="current" autocomplete="current-password" required><button type="button" class="icon-btn" data-reveal aria-label="Show password">{{ m.icon("eye") }}</button></span></label>
+    <label>New password
+      <span class="pwd"><input type="password" name="new" autocomplete="new-password" required data-strength><button type="button" class="icon-btn" data-reveal aria-label="Show password">{{ m.icon("eye") }}</button></span></label>
+    <div class="meter" aria-hidden="true"><span id="pwdMeter"></span></div>
+    <small class="muted" id="pwdHint">At least 8 characters with letters and a number.</small>
+    <label>Confirm new password<input type="password" name="confirm" autocomplete="new-password" required></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Update password</button>
+    <small class="muted">Prototype tip: the current password is <code>{{ state.profile.password }}</code>.</small>
+  </form>
+</section>
+
+{# ---------------- Share itinerary (FR5) ---------------- #}
+<section class="sheet" id="modal-share" role="dialog" aria-modal="true" aria-labelledby="ttlShare" hidden>
+  <header class="sheet-head"><h2 id="ttlShare">Share itinerary</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <p class="muted">Send a read-only link so family and friends can follow your plan ({{ itinerary_count }} plan{{ 's' if itinerary_count != 1 }}).</p>
+  <button class="btn primary block" data-share-create>{{ m.icon("share") }} Create share link</button>
+  <div class="share-out" id="shareOut" hidden>
+    <label>Link<span class="copy-row"><input id="shareUrl" readonly><button class="icon-btn" data-copy="#shareUrl" aria-label="Copy link">{{ m.icon("copy") }}</button></span></label>
+    <div class="share-grid">
+      <a class="btn ghost" id="shareWa" target="_blank" rel="noopener">{{ m.icon("chat") }} WhatsApp</a>
+      <a class="btn ghost" id="shareMail">{{ m.icon("mail") }} Email</a>
+      <a class="btn ghost" id="shareOpen" target="_blank" rel="noopener">{{ m.icon("eye") }} Preview</a>
+      <a class="btn ghost" href="{{ url_for('api_calendar_ics') }}">{{ m.icon("download") }} .ics file</a>
+    </div>
+  </div>
+</section>
+
+{# ---------------- Google Calendar sync [12] (FR5) ---------------- #}
+<section class="sheet" id="modal-calendar" role="dialog" aria-modal="true" aria-labelledby="ttlCal" hidden>
+  <header class="sheet-head"><h2 id="ttlCal">{{ m.cal12() }} Google Calendar</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <div id="calConnect" {{ 'hidden' if state.calendar_synced }}>
+    <div class="consent">
+      <p><b>Our Travel Companion</b> wants to:</p>
+      <ul><li>Add your trip blocks as all-day events</li><li>Update them when you edit the itinerary</li></ul>
+      <label class="check"><input type="checkbox" id="calConsent"> I allow access to my Google Calendar</label>
+    </div>
+    <p class="form-error" role="alert" id="calError"></p>
+    <button class="btn primary block" data-cal-sync>{{ m.cal12() }} Connect &amp; sync</button>
+  </div>
+  <div id="calSynced" {{ '' if state.calendar_synced else 'hidden' }}>
+    <p class="ok-line">{{ m.icon("check") }} Synced <span id="calWhen">{{ state.calendar_synced_at }}</span></p>
+    <ul class="cal-list" id="calList"></ul>
+    <div class="row gap">
+      <a class="btn ghost" href="{{ url_for('api_calendar_ics') }}">{{ m.icon("download") }} Download .ics</a>
+      <button class="btn ghost danger" data-cal-disconnect>Disconnect</button>
+    </div>
+  </div>
+</section>
+
+{# ---------------- Invite (FR5 collaboration) ---------------- #}
+<section class="sheet" id="modal-invite" role="dialog" aria-modal="true" aria-labelledby="ttlInvite" hidden>
+  <header class="sheet-head"><h2 id="ttlInvite">Invite travellers</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <form class="stack" data-form="invite">
+    <label>Email or mobile<input name="contact" placeholder="sister@example.com or 0333-7654321" required></label>
+    <label>Permission
+      <select name="role"><option value="view">Can view</option><option value="edit">Can edit</option></select></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">{{ m.icon("invite") }} Send invite</button>
+  </form>
+  <h3 class="sub">Trip members</h3>
+  <ul class="invite-list" id="inviteList">
+    <li><span class="avatar sm">{{ state.profile.name.split()|map('first')|join }}</span> {{ state.profile.name }} <em>Owner</em></li>
+    {% for i in state.invites %}
+    <li data-invite="{{ i.id }}"><span class="avatar sm">{{ i.contact[0]|upper }}</span> {{ i.contact }} <em>{{ i.role }} · {{ i.status }}</em>
+      <button class="icon-btn" data-invite-remove="{{ i.id }}" aria-label="Remove {{ i.contact }}">{{ m.icon("close") }}</button></li>
+    {% endfor %}
+  </ul>
+</section>
+
+{# ---------------- City picker (Q icon, FR1 pre-set list) ---------------- #}
+<section class="sheet tall" id="modal-city" role="dialog" aria-modal="true" aria-labelledby="ttlCity" hidden>
+  <header class="sheet-head"><h2 id="ttlCity">Choose city</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <label class="search-box">{{ m.icon("search") }}<input id="citySearch" placeholder="Search city, country or airport code" autocomplete="off" aria-label="Search cities"></label>
+  <ul class="city-list" id="cityResults" role="listbox" aria-label="Cities"></ul>
+</section>
+
+{# ---------------- Google Maps location preview (pin icon) ---------------- #}
+<section class="sheet tall" id="modal-map" role="dialog" aria-modal="true" aria-labelledby="ttlMap" hidden>
+  <header class="sheet-head"><h2 id="ttlMap">Location preview</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <div class="map-frame" id="mapFrame"><p class="muted">Choose a city to preview it on Google Maps.</p></div>
+  <div class="row gap">
+    <button class="btn ghost" data-geolocate>{{ m.icon("location") }} Use my location</button>
+    <a class="btn ghost" id="mapExternal" target="_blank" rel="noopener">{{ m.icon("map") }} Open Google Maps</a>
+  </div>
+</section>

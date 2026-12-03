@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}View 2 · Customer Minimalist{% endblock %}
+
+{% block screen %}
+<div class="min-layout{{ ' sidebar-open' if state.sidebar_open }}" id="minLayout">
+  <div class="min-main">
+    <header class="app-head">
+      <div><small class="eyebrow">View 2 · Minimalist</small><h1>Where to?</h1></div>
+      <div class="head-actions">
+        <button type="button" class="pill-btn{{ ' on' if state.accessibility_mode }}" data-toggle="accessibility_mode"
+                aria-pressed="{{ 'true' if state.accessibility_mode else 'false' }}">{{ m.icon("access") }} Access</button>
+        <button type="button" class="avatar-btn" data-sidebar aria-expanded="{{ 'true' if state.sidebar_open else 'false' }}"
+                aria-controls="minSidebar" aria-label="Profile menu">
+          <span class="avatar">{{ '?' if state.guest else state.profile.name.split()|map('first')|join }}</span></button>
+      </div>
+    </header>
+
+    {{ m.trip_form(compact=True) }}
+
+    <h2 class="section-title">Trending Destinations</h2>
+    {% for region, title in [("international", "International"), ("local", "Local")] %}
+    <h3 class="region-title">{{ title }}</h3>
+    <div class="dest-grid min-grid" id="grid-{{ region }}" data-region="{{ region }}">
+      {% for d in trending[region] %}{{ m.dest_card(d, quick_add=True, extra=loop.index > 3) }}{% endfor %}
+    </div>
+    <p class="hidden-hint">Menu open: other cards are tucked away so nothing overlaps.</p>
+    <button type="button" class="more-btn" data-more="grid-{{ region }}" aria-expanded="false" aria-controls="grid-{{ region }}">
+      {{ m.icon("more") }} <span>More</span></button>
+    {% endfor %}
+
+    {{ m.search_cta() }}
+  </div>
+
+  {# Utility sidebar opened from the profile icon. Opening it hides cards 2 and 3 of every row. #}
+  <aside class="min-sidebar" id="minSidebar" aria-label="Profile menu" {{ '' if state.sidebar_open else 'inert' }}>
+    <div class="sb-profile"><span class="avatar">{{ '?' if state.guest else state.profile.name.split()|map('first')|join }}</span>
+      <b>{{ 'Guest' if state.guest else state.profile.name.split()[0] }}</b></div>
+    <button class="util-btn row" data-open="profile">{{ m.icon("user") }}<span>Profile</span></button>
+    <button class="util-btn row" data-open="password" data-account>{{ m.icon("lock") }}<span>Change Password</span></button>
+    <button class="util-btn row" data-open="share" data-account>{{ m.icon("share") }}<span>Share</span></button>
+    <button class="util-btn row" data-open="calendar" data-account>{{ m.cal12() }}<span>Calendar</span></button>
+    <button class="util-btn row" data-open="invite" data-account>{{ m.icon("invite") }}<span>Invite</span></button>
+    <button class="util-btn row close-sb" data-sidebar>{{ m.icon("right") }}<span>Close menu</span></button>
+  </aside>
+</div>
+{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>Dates default to <b>today → today + 3</b> and people to <b>2 adults + 1 child</b>.</li>
+  <li><b>+</b> on a card adds it to the itinerary at once (it turns into ✓ and the badge goes up).</li>
+  <li><b>More</b> shows the remaining destinations.</li>
+  <li>Tap the <b>profile icon</b>: the sidebar opens and cards 2 and 3 of each row hide, so nothing overlaps.</li>
+  <li><b>Access</b> turns on large text, high contrast and the screen-reader bar (tick <i>Speak</i> to hear it).</li>
+</ul>
+{% endblock %}

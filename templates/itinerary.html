@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Customer Itinerary View{% endblock %}
+
+{% block screen %}
+<header class="app-head itin-head">
+  <div class="grow"><small class="eyebrow">Itinerary View</small><h1>Travel Itinerary</h1></div>
+  <button class="pill-btn{{ ' on' if state.edit_mode }}" data-toggle="edit_mode" data-then="reload"
+          aria-pressed="{{ 'true' if state.edit_mode else 'false' }}">{{ m.icon("check" if state.edit_mode else "edit") }} {{ 'Done' if state.edit_mode else 'Edit' }}</button>
+  <button class="icon-btn boxed" data-open="calendar" data-account aria-label="Add to Google Calendar">{{ m.cal12() }}</button>
+  <button class="icon-btn boxed" data-open="share" data-account aria-label="Share itinerary">{{ m.icon("share") }}</button>
+</header>
+
+{% if state.edit_mode %}<p class="edit-banner">{{ m.icon("edit", "inline") }} Edit mode: change notes, add or remove stops, events and blocks.</p>{% endif %}
+
+{% with st=state, readonly=False %}{% include "_itinerary_body.html" %}{% endwith %}
+<p class="muted small center" id="cacheNote"></p>
+{% endblock %}
+
+{% block extra_modals %}
+{# Day sheet opened from the bottom calendar grid #}
+<section class="sheet" id="modal-day" role="dialog" aria-modal="true" aria-labelledby="ttlDay" hidden>
+  <header class="sheet-head"><h2 id="ttlDay">Day</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <p class="muted" id="dayWhere"></p>
+  <ul class="day-items" id="dayItems"></ul>
+  <form class="stack" data-form="day-item">
+    <input type="hidden" name="date" id="dayDate">
+    <div class="row gap">
+      <label class="grow">Type
+        <select name="kind">
+          <option value="activity">Activity</option><option value="sightseeing">Sightseeing</option>
+          <option value="meal">Meal</option><option value="transit">Transport</option><option value="note">Note</option>
+        </select></label>
+      <label>Time<input type="time" name="time"></label>
+    </div>
+    <label id="dayCityWrap" hidden>City for this day
+      <select name="city">{% for c in city_list %}<option value="{{ c.id }}" {{ 'selected' if c.id == (state.to_city or 'islamabad') }}>{{ c.name }}</option>{% endfor %}</select></label>
+    <label>What's planned?<input name="text" maxlength="120" placeholder="e.g. Shopping at Anarkali Bazaar" required></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">{{ m.icon("plus") }} Add to this day</button>
+  </form>
+</section>
+{% endblock %}
+
+{% block page_data %}
+<script>window.OTC.itinerary = {{ itinerary_json|safe }}; window.OTC.editMode = {{ state.edit_mode|tojson }};</script>
+{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>Tap a <b>location pill</b> (ISB, Lhr, Pesh, Khi - ISB…) to highlight that leg; tap again or <b>All</b> to clear.</li>
+  <li>Tap any <b>date</b> in the grid: the matching block is highlighted, and a sheet opens to add an item for that day.</li>
+  <li><b>Edit</b> lets you remove events, sightseeing stops, dining and whole blocks, and save notes.</li>
+  <li><b>[12]</b> syncs to Google Calendar (real "add event" links + .ics). <b>Share</b> creates a read-only link.</li>
+  <li><b>Offline view</b> badges toggle which blocks are cached; turn on <b>Simulate offline</b> to test.</li>
+</ul>
+{% endblock %}

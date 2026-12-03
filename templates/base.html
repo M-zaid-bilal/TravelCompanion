@@ -1,0 +1,92 @@
+{% import "_macros.html" as m with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Our Travel Companion{% endblock %} · v1.0.0 prototype</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2211%22 fill=%22%230b6e4f%22/%3E%3Cpath d=%22M12 5.5s-4 3.6-4 6.6a4 4 0 0 0 8 0c0-3-4-6.6-4-6.6z%22 fill=%22white%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="{{ 'a11y' if state.accessibility_mode }} {{ 'is-offline' if state.offline_mode }} {{ 'is-guest' if state.guest }}"
+      data-view="{{ view }}">
+
+  {# ---------------- Prototype control bar (outside the phone) ---------------- #}
+  <header class="proto-bar" aria-label="Prototype controls">
+    <strong class="proto-brand">Our Travel Companion <span>v1.0.0 · Customer prototype</span></strong>
+    <nav class="proto-views" aria-label="Switch view">
+      <a href="{{ url_for('mega') }}" class="{{ 'on' if view == 'mega' }}">View 1 · Mega</a>
+      <a href="{{ url_for('minimal') }}" class="{{ 'on' if view == 'minimal' }}">View 2 · Minimalist</a>
+      <a href="{{ url_for('results') }}" class="{{ 'on' if view == 'results' }}">Search results</a>
+      <a href="{{ url_for('itinerary') }}" class="{{ 'on' if view == 'itinerary' }}">Itinerary</a>
+      <a href="{{ url_for('flows') }}" class="{{ 'on' if view == 'flows' }}">Flow diagrams</a>
+    </nav>
+    <div class="proto-actions">
+      <label class="switch"><input type="checkbox" data-toggle="offline_mode" {{ 'checked' if state.offline_mode }}><span></span> Simulate offline (NFR4)</label>
+      <button type="button" class="proto-btn" data-reset="sample">Reset sample trip</button>
+      <button type="button" class="proto-btn" data-reset="empty">Start empty trip</button>
+    </div>
+  </header>
+
+  {% block stage %}
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="status-bar" aria-hidden="true">
+        <span id="clock">{{ now.strftime('%H:%M') }}</span>
+        <span class="sb-icons">{% if state.offline_mode %}✈ Offline{% else %}5G ▂▄▆█{% endif %} &nbsp;🔋 82%</span>
+      </div>
+
+      {# Simulated screen reader readout (Accessibility mode) #}
+      <div class="sr-bar" id="srBar" {{ '' if state.accessibility_mode else 'hidden' }}>
+        {{ m.icon("speaker") }}
+        <span id="srText" aria-live="polite">Screen reader on. Move focus or tap to hear controls.</span>
+        <label class="sr-speak"><input type="checkbox" data-toggle="speak_aloud" {{ 'checked' if state.speak_aloud }}> Speak</label>
+      </div>
+
+      {% if state.offline_mode %}
+      <div class="offline-banner" role="status">{{ m.icon("cloud-off") }} You're offline · showing plans saved on this phone</div>
+      {% endif %}
+
+      <main class="screen" id="screen">
+        {% block screen %}{% endblock %}
+      </main>
+
+      <nav class="bottom-nav" aria-label="Main">
+        <a href="{{ url_for(state.last_home) }}" class="{{ 'on' if view in ('mega', 'minimal') }}">{{ m.icon("home") }}<span>Home</span></a>
+        <a href="{{ url_for('results') }}" class="{{ 'on' if view == 'results' }}">{{ m.icon("search") }}<span>Search</span></a>
+        <a href="{{ url_for('itinerary') }}" class="{{ 'on' if view == 'itinerary' }}">{{ m.icon("list") }}<span>Itinerary</span>
+          <b class="badge" id="itinBadge" aria-label="{{ itinerary_count }} plans">{{ itinerary_count }}</b></a>
+      </nav>
+      <div class="gesture-bar" aria-hidden="true"></div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="scrim" id="scrim" hidden></div>
+      {% include "_modals.html" %}
+      {% block extra_modals %}{% endblock %}
+    </div>
+
+    <aside class="proto-notes" aria-label="What to try on this screen">
+      <h2>Try on this screen</h2>
+      {% block notes %}{% endblock %}
+      <p class="muted small">Every change is saved to your server-side session (state.py). Use <b>Reset sample trip</b> to start over.</p>
+    </aside>
+  </div>
+  {% endblock %}
+
+  <script>
+    window.OTC = {
+      view: {{ view|tojson }},
+      offline: {{ state.offline_mode|tojson }},
+      guest: {{ state.guest|tojson }},
+      a11y: {{ state.accessibility_mode|tojson }},
+      speak: {{ state.speak_aloud|tojson }},
+      cities: {{ city_list|tojson }},
+      selectedDate: {{ state.selected_date|tojson }},
+      resultsUrl: {{ url_for('results')|tojson }},
+      itineraryUrl: {{ url_for('itinerary')|tojson }}
+    };
+  </script>
+  {% block page_data %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

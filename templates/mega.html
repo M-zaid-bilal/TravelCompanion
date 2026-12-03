@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}View 1 · Customer Mega View{% endblock %}
+
+{% block screen %}
+<div class="mega-layout">
+  <div class="mega-main">
+    <header class="app-head">
+      <div><small class="eyebrow">View 1 · Mega</small><h1>Plan your trip</h1></div>
+    </header>
+
+    {{ m.trip_form() }}
+
+    <h2 class="section-title">Trending Destinations</h2>
+    {% for region, title in [("international", "International"), ("local", "Local")] %}
+    <h3 class="region-title">{{ title }}</h3>
+    <div class="dest-grid mega-grid" data-region="{{ region }}">
+      {% for d in trending[region] %}{{ m.dest_card(d) }}{% endfor %}
+    </div>
+    {% endfor %}
+
+    {{ m.search_cta() }}
+  </div>
+
+  {# Right-hand utility column from the sketch #}
+  <aside class="utility-col" aria-label="Account and sharing">
+    <button class="util-btn" data-open="profile" aria-label="Profile">
+      <span class="avatar">{{ '?' if state.guest else state.profile.name.split()|map('first')|join }}</span><span>Profile</span></button>
+    <button class="util-btn" data-open="password" data-account>{{ m.icon("lock") }}<span>Change Password</span></button>
+    <button class="util-btn" data-open="share" data-account>{{ m.icon("share") }}<span>Share Itinerary</span></button>
+    <button class="util-btn" data-open="calendar" data-account>{{ m.cal12() }}<span>Calendar</span></button>
+    <button class="util-btn" data-open="invite" data-account>{{ m.icon("invite") }}<span>Invite</span></button>
+  </aside>
+</div>
+{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>Tap a <b>landmark card</b> → <i>To</i> is filled, dates and people stay the same, then tap <b>Search</b>.</li>
+  <li>Use <b>Q</b> to pick from the preset city list, the <b>pin</b> to preview on Google Maps.</li>
+  <li>The right column is always visible: Profile, Change Password, Share, <b>[12]</b> Calendar, Invite.</li>
+  <li>Try an invalid input: return date before start date, or From = To.</li>
+</ul>
+{% endblock %}

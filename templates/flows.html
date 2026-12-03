@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Customer flow diagrams{% endblock %}
+
+{% block stage %}
+<main class="flows-page">
+  <small class="eyebrow">Our Travel Companion v1.0.0 · Customer flow</small>
+  <h1>Customer interaction flows</h1>
+  <p class="muted">Rendered from the Mermaid blocks in <code>INTERACTIONS.md</code>, so the diagrams and the written spec stay in sync.</p>
+  {% for d in diagrams %}
+  <section class="flow-card">
+    <h2>{{ loop.index }}. {{ d.title }}</h2>
+    <p>{{ d.description }}</p>
+    <pre class="mermaid">{{ d.code }}</pre>
+  </section>
+  {% endfor %}
+</main>
+{# Mermaid (MIT) is bundled in static/vendor so the diagrams render without internet #}
+<script src="{{ url_for('static', filename='vendor/mermaid.min.js') }}"></script>
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", flowchart: { curve: "basis" }, securityLevel: "strict" });
+</script>
+{% endblock %}

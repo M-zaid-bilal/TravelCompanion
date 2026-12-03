@@ -1,0 +1,513 @@
+"""
+app.py
+Flask routes for the Customer (Traveler) prototype of Our Travel Companion v1.0.0.
+
+Pages render Jinja templates inside a simulated Android 14-17 phone frame.
+Every interactive control calls a small JSON endpoint under /api/..., which
+updates the server-side TripState (state.py) and returns the new values.
+
+Run:
+    pip install -r requirements.txt
+    python app.py            # then open http://127.0.0.1:5000
+"""
+
+import datetime as dt
+import functools
+import json
+import os
+import re
+import uuid
+
+from flask import (Flask, Response, abort, jsonify, redirect, render_template, request, session,
+                   url_for)
+
+import services
+from mock_data import CITIES, TRENDING, all_dining, all_sights, all_stays
+from state import create_share_token, get_state, reset_state, state_for_token
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("OTC_SECRET", "dev-only-secret-change-me")
+
+app.jinja_env.filters["pkr"] = services.pkr
+app.jinja_env.filters["nice_date"] = services.nice_date
+app.jinja_env.filters["slash_date"] = services.slash_date
+
+LEG_COLOURS = 6  # number of colour classes defined in app.css (.leg-0 ... .leg-5)
+
+
+# ---------------------------------------------------------------------------
+# Session helpers
+# ---------------------------------------------------------------------------
+def current_state():
+    if "sid" not in session:
+        session["sid"] = uuid.uuid4().hex
+    return get_state(session["sid"])
+
+
+def payload():
+    return request.get_json(silent=True) or {}
+
+
+def ok(**extra):
+    return jsonify({"ok": True, **extra})
+
+
+def fail(message, status=400, **extra):
+    return jsonify({"ok": False, "error": message, **extra}), status
+
+
+def needs_network(view):
+    """NFR4: when the user is offline only cached/saved data is available."""
+    @functools.wraps(view)
+    def wrapper(*args, **kwargs):
+        if current_state().offline_mode:
+            return fail("You are offline. This needs an internet connection; your saved itinerary is still available.", 503)
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def needs_account(view):
+    """FR9: guests can browse, but sharing / inviting / syncing needs sign-in."""
+    @functools.wraps(view)
+    def wrapper(*args, **kwargs):
+        if current_state().guest:
+            return fail("Please sign in to use this feature. Guests can browse only.", 401, needs_signin=True)
+        return view(*args, **kwargs)
+    return wrapper
+
+
+@app.context_processor
+def inject_globals():
+    state = current_state()
+    return {
+        "state": state,
+        "cities": CITIES,
+        "city_list": services.search_cities(""),
+        "now": dt.datetime.now(),
+        "itinerary_count": state.item_count(),
+    }
+
+
+def trending_sections(order_key):
+    out = {}
+    for region, items in TRENDING.items():
+        out[region] = [dict(d, city_info=CITIES[d["city"]]) for d in sorted(items, key=lambda d: d[order_key])]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Pages
+# ---------------------------------------------------------------------------
+@app.route("/")
+def index():
+    return redirect(url_for(current_state().last_home))
+
+
+@app.route("/mega")
+def mega():
+    state = current_state()
+    state.last_home = "mega"
+    return render_template("mega.html", view="mega", trending=trending_sections("mega_order"))
+
+
+@app.route("/minimal")
+def minimal():
+    state = current_state()
+    state.last_home = "minimal"
+    return render_template("minimal.html", view="minimal", trending=trending_sections("rank"))
+
+
+@app.route("/results")
+def results():
+    state = current_state()
+    tab = request.args.get("tab", "fares")
+    sort = request.args.get("sort", "price")
+    stay_type = request.args.get("type", "")
+    cuisine = request.args.get("cuisine", "")
+    min_rating = float(request.args.get("min_rating", 0) or 0)
+    ceiling = services.price_ceiling(state.to_city) if state.to_city else 0
+    max_price = int(request.args.get("max_price", ceiling) or ceiling)
+
+    ctx = {"view": "results", "tab": tab, "sort": sort, "stay_type": stay_type, "cuisine": cuisine,
+           "min_rating": min_rating, "max_price": max_price, "ceiling": ceiling,
+           "sorts": services.STAY_SORTS, "trending": trending_sections("rank")}
+    if state.to_city and not state.offline_mode:
+        ctx.update(
+            fares=services.estimate_fares(state.from_city, state.to_city, state.adults, state.children_under_10),
+            distance=services.distance_km(state.from_city, state.to_city) if state.from_city else 0,
+            stays=services.filter_stays(state.to_city, state.nights(), state.adults, sort, max_price, min_rating, stay_type),
+            dining=services.filter_dining(state.to_city, cuisine),
+            cuisines=services.cuisines(state.to_city),
+            sights=services.sights_for(state.to_city),
+        )
+    return render_template("results.html", **ctx)
+
+
+def itinerary_context(state):
+    start, end = state.itinerary_range()
+    days = services.date_range(start, end)
+    legs = state.legs()
+    colour = {l["label"]: i % LEG_COLOURS for i, l in enumerate(legs)}
+    cells = []
+    for d in days:
+        block = state.block_for_date(d)
+        n_events = sum(1 for b in state.blocks for e in b["events"] if e["date"] == d)
+        cells.append({"date": d, "day": int(d[-2:]), "block": block,
+                      "colour": colour.get(block["leg"]) if block else None, "events": n_events,
+                      "month": services.nice_date(d, "%b"), "weekday": services.nice_date(d, "%a")})
+    stays, sights = all_stays(), all_sights()
+    sight_suggestions = {}
+    for b in state.blocks:
+        sight_suggestions[b["id"]] = [s["name"] for s in sights.values() if s["city"] == b["city"]]
+    return {
+        "range_start": start, "range_end": end, "legs": legs, "colour": colour, "cells": cells,
+        "sight_suggestions": sight_suggestions, "stays_lookup": stays,
+        "itinerary_json": json.dumps(state.saved_itinerary),
+    }
+
+
+@app.route("/itinerary")
+def itinerary():
+    state = current_state()
+    return render_template("itinerary.html", view="itinerary", **itinerary_context(state))
+
+
+@app.route("/share/<token>")
+def shared(token):
+    shared_state = state_for_token(token)
+    if not shared_state:
+        abort(404)
+    return render_template("shared.html", view="shared", shared=shared_state, **itinerary_context(shared_state))
+
+
+def load_diagrams():
+    """Reads the Mermaid diagrams from INTERACTIONS.md (single source of truth)."""
+    path = os.path.join(os.path.dirname(__file__), "INTERACTIONS.md")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    pattern = re.compile(r"^### (.+?)\n(.*?)```mermaid\n(.*?)```", re.S | re.M)
+    return [{"title": t.strip(), "description": d.strip(), "code": c.strip()} for t, d, c in pattern.findall(text)]
+
+
+@app.route("/flows")
+def flows():
+    return render_template("flows.html", view="flows", diagrams=load_diagrams())
+
+
+# ---------------------------------------------------------------------------
+# Trip inputs (FR1, FR6, FR7)
+# ---------------------------------------------------------------------------
+@app.post("/api/trip")
+def api_trip():
+    state = current_state()
+    data = {
+        "start_date": state.start_date, "end_date": state.end_date, "from_city": state.from_city,
+        "to_city": state.to_city, "adults": state.adults, "children_under_10": state.children_under_10,
+    }
+    incoming = payload()
+    for key in data:
+        if key in incoming:
+            data[key] = int(incoming[key]) if key in ("adults", "children_under_10") else incoming[key]
+    # Moving the start date past the end date drags the end date along
+    if "start_date" in incoming and "end_date" not in incoming and data["end_date"] < data["start_date"]:
+        data["end_date"] = data["start_date"]
+    errors = services.validate_trip(data)
+    if errors:
+        return fail(next(iter(errors.values())), errors=errors)
+    for key, value in data.items():
+        setattr(state, key, value)
+    return ok(trip=data, nights=state.nights(),
+              summary=trip_summary(state))
+
+
+def trip_summary(state):
+    frm = CITIES[state.from_city]["name"] if state.from_city else "Anywhere"
+    to = CITIES[state.to_city]["name"] if state.to_city else "Choose destination"
+    kids = f" + {state.children_under_10} child" + ("ren" if state.children_under_10 != 1 else "") if state.children_under_10 else ""
+    return f"{frm} → {to} · {services.nice_date(state.start_date)}–{services.nice_date(state.end_date)} · {state.adults} adult{'s' if state.adults != 1 else ''}{kids}"
+
+
+@app.post("/api/destination/select")
+def api_select_destination():
+    """Landmark card tap: auto-fill To, keep dates + party size."""
+    state = current_state()
+    dest = next((d for items in TRENDING.values() for d in items if d["id"] == payload().get("id")), None)
+    if not dest:
+        return fail("Unknown destination")
+    if dest["city"] == state.from_city:
+        return fail(f"You are already travelling from {CITIES[dest['city']]['name']}. Change From first.")
+    state.to_city = dest["city"]
+    return ok(to_city=dest["city"], to_name=CITIES[dest["city"]]["name"], summary=trip_summary(state),
+              results_url=url_for("results"))
+
+
+@app.get("/api/cities")
+def api_cities():
+    return jsonify(services.search_cities(request.args.get("q", "")))
+
+
+@app.get("/api/nearest")
+def api_nearest():
+    try:
+        cid = services.nearest_city(float(request.args["lat"]), float(request.args["lng"]))
+    except (KeyError, ValueError):
+        return fail("Location unavailable")
+    return ok(id=cid, name=CITIES[cid]["name"])
+
+
+# ---------------------------------------------------------------------------
+# Itinerary
+# ---------------------------------------------------------------------------
+@app.post("/api/itinerary/quick-add")
+def api_quick_add():
+    state = current_state()
+    block, error = state.quick_add(payload().get("id"))
+    if error:
+        return fail(error, already=True, count=state.item_count())
+    return ok(message=f"{block['title']} added for {services.nice_date(block['start'])}–{services.nice_date(block['end'])}",
+              count=state.item_count())
+
+
+@app.post("/api/itinerary/add")
+def api_itinerary_add():
+    state = current_state()
+    data = payload()
+    kind, item_id = data.get("type"), data.get("id")
+    if kind == "stay":
+        block, error = state.add_stay(item_id, prebook=bool(data.get("prebook")))
+        msg = None if error else (f"Pre-booked {block['stay']['name']} (pay at hotel)" if data.get("prebook")
+                                  else f"{block['stay']['name']} saved to itinerary")
+    elif kind == "dining":
+        block, error = state.add_dining(item_id)
+        msg = None if error else f"{all_dining()[item_id]['name']} added to your {block['title']} plan"
+    elif kind == "sight":
+        block, error = state.add_sight(item_id)
+        msg = None if error else f"{all_sights()[item_id]['name']} added to sightseeing"
+    elif kind == "fare":
+        if state.offline_mode:
+            return fail("You are offline.", 503)
+        options = services.estimate_fares(state.from_city, state.to_city, state.adults, state.children_under_10)
+        option = next((o for o in options if o["id"] == item_id), None)
+        if not option:
+            return fail("That fare is no longer available. Refresh results.")
+        state.add_fare(option)
+        error, msg = None, f"{option['carrier']} outbound + return added"
+    else:
+        return fail("Unknown item type")
+    if error:
+        return fail(error, count=state.item_count())
+    return ok(message=msg, count=state.item_count())
+
+
+@app.post("/api/itinerary/day-item")
+def api_day_item():
+    state = current_state()
+    data = payload()
+    text = (data.get("text") or "").strip()
+    if not text:
+        return fail("Write what you plan to do.")
+    block = state.add_day_item(data.get("date", state.selected_date), text[:120],
+                               data.get("kind", "activity"), data.get("time", ""), data.get("city", ""))
+    state.selected_date = data.get("date", state.selected_date)
+    return ok(block_id=block["id"])
+
+
+@app.post("/api/itinerary/event/remove")
+def api_event_remove():
+    data = payload()
+    current_state().remove_event(data.get("block_id"), data.get("event_id"))
+    return ok()
+
+
+@app.post("/api/itinerary/sight")
+def api_sight():
+    data = payload()
+    state = current_state()
+    name = (data.get("name") or "").strip()
+    if data.get("action") == "remove":
+        state.remove_sight_name(data.get("block_id"), name)
+    else:
+        if not name:
+            return fail("Type a sightseeing stop first.")
+        state.add_sight_name(data.get("block_id"), name[:60])
+    return ok()
+
+
+@app.post("/api/itinerary/dining/remove")
+def api_dining_remove():
+    data = payload()
+    current_state().remove_dining_name(data.get("block_id"), data.get("name"))
+    return ok()
+
+
+@app.post("/api/itinerary/notes")
+def api_notes():
+    data = payload()
+    current_state().set_notes(data.get("block_id"), data.get("notes", ""))
+    return ok(message="Notes saved")
+
+
+@app.post("/api/itinerary/block/remove")
+def api_block_remove():
+    state = current_state()
+    state.remove_block(payload().get("block_id"))
+    return ok(count=state.item_count())
+
+
+@app.post("/api/itinerary/offline-cache")
+def api_offline_cache():
+    cached = current_state().toggle_offline_cache(payload().get("block_id"))
+    return ok(cached=cached)
+
+
+@app.post("/api/itinerary/select-date")
+def api_select_date():
+    state = current_state()
+    date = payload().get("date", "")
+    try:
+        dt.datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        return fail("Invalid date")
+    state.selected_date = date
+    block = state.block_for_date(date)
+    return ok(date=date, block_id=block["id"] if block else None)
+
+
+@app.post("/api/itinerary/leg")
+def api_leg():
+    state = current_state()
+    leg = payload().get("leg", "")
+    state.active_leg = "" if leg == state.active_leg else leg
+    return ok(active_leg=state.active_leg)
+
+
+# ---------------------------------------------------------------------------
+# UI toggles: accessibility, sidebar, edit mode, offline simulation
+# ---------------------------------------------------------------------------
+TOGGLES = {"accessibility_mode", "speak_aloud", "sidebar_open", "edit_mode", "offline_mode"}
+
+
+@app.post("/api/ui")
+def api_ui():
+    state = current_state()
+    data = payload()
+    key = data.get("key")
+    if key not in TOGGLES:
+        return fail("Unknown setting")
+    value = (not getattr(state, key)) if "value" not in data else bool(data["value"])
+    setattr(state, key, value)
+    return ok(key=key, value=value)
+
+
+@app.post("/api/reset")
+def api_reset():
+    reset_state(session.get("sid"), empty=bool(payload().get("empty")))
+    return ok()
+
+
+# ---------------------------------------------------------------------------
+# Utility panel: Profile, Change Password, Share, Calendar, Invite
+# ---------------------------------------------------------------------------
+@app.post("/api/profile")
+def api_profile():
+    state = current_state()
+    data = payload()
+    name = (data.get("name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    if len(name) < 2:
+        return fail("Name must have at least 2 characters.")
+    if phone and services.validate_contact(phone) != "phone":
+        return fail("Use a Pakistani mobile number like 0300-1234567.")
+    state.profile.update(name=name, phone=phone)
+    return ok(message="Profile updated", profile={k: v for k, v in state.profile.items() if k != "password"})
+
+
+@app.post("/api/auth")
+def api_auth():
+    state = current_state()
+    action = payload().get("action")
+    state.guest = action == "signout"
+    return ok(guest=state.guest)
+
+
+@app.post("/api/password")
+@needs_account
+@needs_network
+def api_password():
+    state = current_state()
+    data = payload()
+    error = services.validate_password(state.profile["password"], data.get("current", ""),
+                                       data.get("new", ""), data.get("confirm", ""))
+    if error:
+        return fail(error)
+    state.profile["password"] = data["new"]
+    return ok(message="Password changed successfully")
+
+
+@app.post("/api/share")
+@needs_account
+@needs_network
+def api_share():
+    token = create_share_token(session["sid"])
+    link = url_for("shared", token=token, _external=True)
+    return ok(token=token, url=link)
+
+
+@app.post("/api/invite")
+@needs_account
+@needs_network
+def api_invite():
+    state = current_state()
+    data = payload()
+    contact = (data.get("contact") or "").strip()
+    kind = services.validate_contact(contact)
+    if not kind:
+        return fail("Enter a valid email or Pakistani mobile number (03XX-XXXXXXX).")
+    if any(i["contact"].lower() == contact.lower() for i in state.invites):
+        return fail("This person is already invited.")
+    invite = {"id": uuid.uuid4().hex[:6], "contact": contact, "via": kind,
+              "role": "Can edit" if data.get("role") == "edit" else "Can view", "status": "Pending"}
+    state.invites.append(invite)
+    return ok(invite=invite, invites=state.invites, message=f"Invite sent via {kind}")
+
+
+@app.post("/api/invite/remove")
+def api_invite_remove():
+    state = current_state()
+    state.invites = [i for i in state.invites if i["id"] != payload().get("id")]
+    return ok(invites=state.invites)
+
+
+@app.post("/api/calendar/sync")
+@needs_account
+@needs_network
+def api_calendar_sync():
+    state = current_state()
+    if not payload().get("consent"):
+        return fail("Allow calendar access to continue (PRD assumption 10).")
+    state.calendar_synced = True
+    state.calendar_synced_at = dt.datetime.now().strftime("%d %b %Y, %H:%M")
+    return ok(synced_at=state.calendar_synced_at, events=services.calendar_events(state))
+
+
+@app.post("/api/calendar/disconnect")
+def api_calendar_disconnect():
+    state = current_state()
+    state.calendar_synced = False
+    state.calendar_synced_at = ""
+    return ok()
+
+
+@app.get("/api/calendar/events")
+def api_calendar_events():
+    return jsonify(services.calendar_events(current_state()))
+
+
+@app.get("/api/calendar.ics")
+def api_calendar_ics():
+    return Response(services.build_ics(current_state()), mimetype="text/calendar",
+                    headers={"Content-Disposition": "attachment; filename=our-travel-itinerary.ics"})
+
+
+if __name__ == "__main__":
+    app.run(debug=True, port=int(os.environ.get("PORT", 5000)))

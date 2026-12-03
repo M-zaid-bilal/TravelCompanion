@@ -1,0 +1,116 @@
+{% import "_macros.html" as m with context %}
+{# Shared by itinerary.html (editable) and shared.html (read-only).
+   Expects: st (a TripState), readonly (bool), legs, colour, cells, sight_suggestions #}
+{% set editing = st.edit_mode and not readonly %}
+
+<div class="itin-meta">
+  <span class="field-label">Date:</span>
+  <span class="date-box">{{ m.icon("calendar", "inline") }} {{ range_start|slash_date }}</span> –
+  <span class="date-box">{{ m.icon("calendar", "inline") }} {{ range_end|slash_date }}</span>
+</div>
+
+<div class="itin-meta">
+  <span class="field-label">Locations:</span>
+  <div class="leg-pills" role="group" aria-label="Filter by location or route">
+    <button class="leg-pill all{{ ' on' if not st.active_leg }}" data-leg="" aria-pressed="{{ 'true' if not st.active_leg else 'false' }}">All</button>
+    {% for l in legs %}
+    <button class="leg-pill lc-{{ colour[l.label] }}{{ ' transit' if l.kind == 'transit' }}{{ ' on' if st.active_leg == l.label }}"
+            data-leg="{{ l.label }}" aria-pressed="{{ 'true' if st.active_leg == l.label else 'false' }}">
+      {% if l.kind == 'transit' %}{{ m.icon("plane", "inline") }}{% endif %}{{ l.label }}</button>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="blocks" id="blocks" data-active-leg="{{ st.active_leg }}">
+{% for b in st.blocks %}
+  <section class="block lc-{{ colour[b.leg] }} kind-{{ b.kind }}{{ ' dim' if st.active_leg and st.active_leg != b.leg }}"
+           id="block-{{ b.id }}" data-block="{{ b.id }}" data-leg="{{ b.leg }}" data-start="{{ b.start }}" data-end="{{ b.end }}"
+           tabindex="-1" aria-label="{{ b.title }}, {{ b.start|nice_date('%d %B') }} to {{ b.end|nice_date('%d %B') }}">
+    <header class="block-head">
+      <span class="block-dates">{{ b.start|nice_date }}{% if b.end != b.start %} – {{ b.end|nice_date }}{% endif %}</span>
+      <span class="leg-tag">{{ b.leg }}</span>
+      {% if b.kind != 'transit' %}
+      <button class="offline-badge{{ ' cached' if b.offline }}" {{ 'disabled' if readonly }} data-offline-cache="{{ b.id }}"
+              aria-pressed="{{ 'true' if b.offline else 'false' }}"
+              title="{{ 'Saved for offline viewing (NFR4)' if b.offline else 'Tap to save for offline viewing' }}">
+        {{ m.icon("cloud" if b.offline else "cloud-off") }} {{ 'Offline view' if b.offline else 'Save offline' }}</button>
+      {% endif %}
+      {% if editing %}
+      <button class="icon-btn danger" data-block-remove="{{ b.id }}" aria-label="Delete {{ b.title }}">{{ m.icon("trash") }}</button>
+      {% endif %}
+    </header>
+
+    <h3 class="block-title">{{ b.title }}</h3>
+    {% if b.stay %}
+      <p class="stay-line">{{ m.icon("bed", "inline") }} {{ b.stay.nights }} Night stay · <b>{{ b.stay.name }}</b>
+        <span class="tag {{ 'good' if b.stay.status in ('Booked', 'Pre-booked') }}">{{ b.stay.status }}</span></p>
+    {% endif %}
+
+    <ol class="timeline">
+      {% for e in b.events %}
+      <li class="ev ev-{{ e.kind }}" data-date="{{ e.date }}">
+        <span class="ev-date">{{ e.date|nice_date('%d') }}</span>
+        <span class="ev-text">{% if e.time %}<small>{{ e.time }}</small> {% endif %}{{ e.text }}</span>
+        {% if editing %}<button class="icon-btn mini" data-event-remove="{{ e.id }}" data-block-id="{{ b.id }}" aria-label="Remove {{ e.text }}">{{ m.icon("close") }}</button>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+
+    {% if b.sights or (editing and b.kind != 'transit') %}
+    <div class="tag-line"><span class="tl-label">{{ m.icon("camera", "inline") }} Sightseeing</span>
+      {% for s in b.sights %}<span class="chip sight-chip">{{ s }}{% if editing %}<button class="chip-x" data-sight-remove="{{ s }}" data-block-id="{{ b.id }}" aria-label="Remove {{ s }}">×</button>{% endif %}</span>{% endfor %}
+      {% if editing %}
+      <form class="inline-add" data-sight-add="{{ b.id }}">
+        <input name="name" list="sug-{{ b.id }}" placeholder="Add stop…" aria-label="Add sightseeing stop for {{ b.title }}">
+        <datalist id="sug-{{ b.id }}">{% for s in sight_suggestions[b.id] %}<option value="{{ s }}">{% endfor %}</datalist>
+        <button class="icon-btn mini" aria-label="Add stop">{{ m.icon("plus") }}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if b.dining %}
+    <div class="tag-line"><span class="tl-label">{{ m.icon("food", "inline") }} Dining</span>
+      {% for d in b.dining %}<span class="chip">{{ d }}{% if editing %}<button class="chip-x" data-dining-remove="{{ d }}" data-block-id="{{ b.id }}" aria-label="Remove {{ d }}">×</button>{% endif %}</span>{% endfor %}
+    </div>
+    {% endif %}
+
+    {% if editing %}
+      <form class="notes-form" data-notes="{{ b.id }}">
+        <label><span>{{ m.icon("note", "inline") }} Notes</span><textarea name="notes" rows="2" maxlength="500">{{ b.notes }}</textarea></label>
+        <button class="btn small ghost">Save notes</button>
+      </form>
+    {% elif b.notes %}
+      <p class="block-notes">{{ m.icon("note", "inline") }} {{ b.notes }}</p>
+    {% endif %}
+  </section>
+{% else %}
+  <div class="empty">
+    {{ m.icon("list", "big") }}
+    <h2>No plans yet</h2>
+    <p>Add destinations with <b>+</b> on the home screen, or tap a date below to add something for that day.</p>
+  </div>
+{% endfor %}
+</div>
+
+{# ---------------- Interactive bottom calendar grid ---------------- #}
+<section class="cal-grid-wrap" aria-label="Trip calendar">
+  <header class="cal-grid-head">
+    <button class="icon-btn" data-grid-page="-1" aria-label="Previous days">{{ m.icon("left") }}</button>
+    <b id="gridLabel">Trip days</b>
+    <button class="icon-btn" data-grid-page="1" aria-label="Next days">{{ m.icon("right") }}</button>
+  </header>
+  <div class="cal-grid" id="calGrid" role="grid" aria-label="Days of the trip">
+    {% for c in cells %}
+    <button class="day{{ ' lc-' ~ c.colour if c.block }}{{ ' has-block' if c.block }}{{ ' selected' if c.date == st.selected_date }}{{ ' first-of-month' if c.day == 1 }}"
+            role="gridcell" data-date="{{ c.date }}" data-block-id="{{ c.block.id if c.block else '' }}"
+            aria-selected="{{ 'true' if c.date == st.selected_date else 'false' }}"
+            aria-label="{{ c.weekday }} {{ c.day }} {{ c.month }}{{ ', ' ~ c.block.title if c.block else ', free day' }}{{ ', ' ~ c.events ~ ' items' if c.events }}">
+      {% if c.day == 1 %}<small class="mon">{{ c.month }}</small>{% endif %}
+      <span class="dnum">{{ c.day }}</span>
+      {% if c.events %}<span class="dots">{% for i in range([c.events, 3]|min) %}•{% endfor %}</span>{% endif %}
+    </button>
+    {% endfor %}
+  </div>
+  <p class="muted small center">Tap a date to jump to its plan{{ '' if readonly else ' and add items for that day' }}.</p>
+</section>

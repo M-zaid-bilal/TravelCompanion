@@ -1,0 +1,227 @@
+{# ---------------------------------------------------------------------------
+   Shared Jinja macros: icons, landmark illustrations (NFR6), destination cards
+   and the trip input form (FR1, FR6, FR7).
+--------------------------------------------------------------------------- #}
+
+{% macro icon(name, cls="") -%}
+{%- set p = {
+  "search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  "pin": '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  "calendar": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  "plus": '<path d="M12 5v14M5 12h14"/>',
+  "minus": '<path d="M5 12h14"/>',
+  "check": '<path d="M5 12l5 5 9-10"/>',
+  "user": '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  "share": '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
+  "invite": '<circle cx="9" cy="8" r="4"/><path d="M2 21c1.3-4 4-6 7-6s5.7 2 7 6M19 8v6M16 11h6"/>',
+  "lock": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  "edit": '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
+  "access": '<circle cx="12" cy="4.5" r="2"/><path d="M4 8l8 2 8-2M12 10v5l-3 6M12 15l3 6"/>',
+  "home": '<path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/>',
+  "list": '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  "close": '<path d="M6 6l12 12M18 6L6 18"/>',
+  "left": '<path d="M15 5l-7 7 7 7"/>',
+  "right": '<path d="M9 5l7 7-7 7"/>',
+  "down": '<path d="M5 9l7 7 7-7"/>',
+  "cloud": '<path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"/><path d="M9.5 13l2 2 3.5-4"/>',
+  "cloud-off": '<path d="M7 18a5 5 0 0 1-.5-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"/><path d="M3 3l18 18"/>',
+  "trash": '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
+  "plane": '<path d="M2.5 13.5l7-1.5L14 4.5c.8-1.3 2.6-1 2.6.5L15 12l5.5 1.5v2.5L15 15l-1.5 4.5 2 1.5v1.5L12 21.5 8.5 22.5V21l2-1.5L10 15l-7.5 1z"/>',
+  "bus": '<rect x="4" y="3" width="16" height="15" rx="2"/><path d="M4 11h16M7 21v-3M17 21v-3M8 15h.01M16 15h.01"/>',
+  "train": '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M8 21l2-4M16 21l-2-4M9 14h.01M15 14h.01"/>',
+  "car": '<path d="M3 17v-4l2-6h14l2 6v4zM3 13h18"/><circle cx="7" cy="17" r="1.6"/><circle cx="17" cy="17" r="1.6"/>',
+  "bed": '<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="12" r="2"/>',
+  "food": '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 3-3 7h3v11"/>',
+  "camera": '<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.5" r="3.5"/><path d="M8 7l2-3h4l2 3"/>',
+  "map": '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+  "eye": '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  "copy": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  "mail": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  "chat": '<path d="M4 20l1.5-4A8 8 0 1 1 8 18.5z"/>',
+  "logout": '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>',
+  "download": '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  "note": '<path d="M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h6"/>',
+  "star": '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z"/>',
+  "speaker": '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
+  "location": '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/>',
+  "filter": '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
+  "sparkle": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  "more": '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+} -%}
+<svg class="ico {{ cls }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{ p.get(name, "")|safe }}</svg>
+{%- endmacro %}
+
+{# The [12] calendar icon from the sketches #}
+{% macro cal12() -%}
+<svg class="ico cal12" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 3v4M16 3v4"/><text x="12" y="18.6" text-anchor="middle" font-size="8" font-weight="700" stroke="none" fill="currentColor">12</text></svg>
+{%- endmacro %}
+
+{% macro stars(rating) -%}
+<span class="stars" aria-label="Rated {{ rating }} out of 5">{% for i in range(5) %}<span class="{{ 'on' if rating >= i + 0.75 else ('half' if rating >= i + 0.25 else '') }}">★</span>{% endfor %} <b>{{ '%.1f'|format(rating) }}</b></span>
+{%- endmacro %}
+
+{# ---------------------------------------------------------------------------
+   Landmark illustrations (hand-drawn style SVG, works offline)
+--------------------------------------------------------------------------- #}
+{% macro landmark(art) -%}
+<svg class="landmark" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+{% if art == "burj" %}
+  <rect width="160" height="100" fill="#F7DDB0"/><circle cx="128" cy="24" r="10" fill="#FFB347"/>
+  <rect y="82" width="160" height="18" fill="#E3B873"/>
+  <g fill="#8C9BAB"><rect x="18" y="60" width="14" height="22"/><rect x="36" y="52" width="10" height="30"/><rect x="108" y="56" width="16" height="26"/><rect x="128" y="64" width="12" height="18"/></g>
+  <polygon points="79,3 81,3 83,28 87,28 88,48 92,48 94,82 66,82 68,48 72,48 73,28 77,28" fill="#4F6075"/>
+  <path d="M80 10v70" stroke="#A9B8C9" stroke-width="1"/>
+{% elif art == "wall" %}
+  <rect width="160" height="100" fill="#CFE8F3"/>
+  <path d="M0 58 Q30 32 60 52 T120 42 T160 46 V100H0z" fill="#A9CF8E"/>
+  <path d="M0 72 Q40 44 80 62 T160 52 V100H0z" fill="#7FB069"/>
+  <path d="M0 78 Q40 50 80 68 T160 58" stroke="#B5835A" stroke-width="7" fill="none"/>
+  <path d="M0 73 Q40 45 80 63 T160 53" stroke="#9C6B45" stroke-width="3" stroke-dasharray="3 3" fill="none"/>
+  <rect x="72" y="50" width="16" height="16" fill="#9C6B45"/><rect x="70" y="47" width="20" height="4" fill="#7E5434"/>
+  <rect x="124" y="44" width="11" height="12" fill="#9C6B45"/>
+{% elif art == "kaaba" %}
+  <rect width="160" height="100" fill="#E9E4D8"/><rect y="74" width="160" height="26" fill="#F7F5EF"/>
+  <g fill="#F7F5EF" stroke="#CFC6B2"><rect x="16" y="30" width="5" height="46"/><rect x="139" y="30" width="5" height="46"/></g>
+  <polygon points="16,30 18.5,20 21,30" fill="#CFC6B2"/><polygon points="139,30 141.5,20 144,30" fill="#CFC6B2"/>
+  <ellipse cx="84" cy="86" rx="62" ry="9" fill="none" stroke="#DDD5C4"/>
+  <polygon points="58,38 74,30 112,30 96,38" fill="#3A3A3A"/>
+  <polygon points="96,38 112,30 112,72 96,82" fill="#262626"/>
+  <rect x="58" y="38" width="38" height="44" fill="#121212"/>
+  <polygon points="58,46 96,46 96,51 58,51" fill="#D4AF37"/><polygon points="96,46 112,38 112,43 96,51" fill="#B8962E"/>
+  <rect x="82" y="60" width="8" height="14" fill="#D4AF37"/>
+{% elif art == "fuji" %}
+  <rect width="160" height="100" fill="#FDE2E4"/><circle cx="122" cy="26" r="12" fill="#E63946"/>
+  <polygon points="18,90 80,22 142,90" fill="#5C7AEA"/>
+  <polygon points="67,36 80,22 93,36 87,33 80,39 73,33" fill="#fff"/>
+  <rect y="86" width="160" height="14" fill="#7FB069"/>
+  <g fill="#C1121F"><rect x="20" y="62" width="28" height="3"/><rect x="22" y="68" width="24" height="2"/><rect x="25" y="62" width="3" height="26"/><rect x="40" y="62" width="3" height="26"/></g>
+{% elif art == "liberty" %}
+  <rect width="160" height="100" fill="#D7EAF7"/><rect y="82" width="160" height="18" fill="#5DA9E9"/>
+  <g fill="#B0C4D8"><rect x="112" y="56" width="10" height="26"/><rect x="126" y="48" width="8" height="34"/><rect x="138" y="60" width="12" height="22"/></g>
+  <polygon points="68,82 92,82 90,62 70,62" fill="#B9A88C"/><rect x="72" y="56" width="16" height="6" fill="#C8B89C"/>
+  <path d="M74 56 L76 32 L84 32 L86 56z" fill="#6FB7A0"/><circle cx="80" cy="28" r="4" fill="#6FB7A0"/>
+  <path d="M76 25 L74 20 M80 24 L80 18 M84 25 L86 20" stroke="#6FB7A0" stroke-width="1.5"/>
+  <path d="M84 34 L90 14" stroke="#6FB7A0" stroke-width="3"/><path d="M88 13 Q90.5 5 93 13z" fill="#FFB703"/>
+  <rect x="71" y="38" width="4" height="9" fill="#5E9E89"/>
+{% elif art == "mazar" %}
+  <rect width="160" height="100" fill="#DDEFE3"/><rect y="84" width="160" height="16" fill="#9BC59D"/>
+  <rect x="44" y="84" width="72" height="4" fill="#EDEDED"/>
+  <rect x="50" y="52" width="60" height="32" fill="#FFFFFF" stroke="#C9C9C9"/>
+  <g fill="#B8C4CC"><path d="M57 84V69a6 6 0 0 1 12 0v15z"/><path d="M74 84V69a6 6 0 0 1 12 0v15z"/><path d="M91 84V69a6 6 0 0 1 12 0v15z"/></g>
+  <path d="M60 52 Q80 16 100 52z" fill="#F7F7F7" stroke="#C9C9C9"/><rect x="79" y="22" width="2" height="9" fill="#9A9A9A"/>
+{% elif art == "minar" %}
+  <rect width="160" height="100" fill="#FFE8CC"/><rect y="86" width="160" height="14" fill="#A3B18A"/>
+  <path d="M52 86 Q64 72 72 69 H88 Q96 72 108 86z" fill="#E9E5DC" stroke="#CFC8B8"/>
+  <polygon points="73,69 87,69 84,22 76,22" fill="#F3F1EA" stroke="#CFC8B8"/>
+  <path d="M74.5 50h11M75.5 36h9" stroke="#CFC8B8"/>
+  <rect x="73" y="19" width="14" height="3" fill="#E1DACB"/>
+  <path d="M75 19 Q80 7 85 19z" fill="#E9E5DC" stroke="#CFC8B8"/><rect x="79.5" y="3" width="1" height="6" fill="#9A8F7A"/>
+{% elif art == "faisal" %}
+  <rect width="160" height="100" fill="#E3F2FD"/>
+  <path d="M0 60 Q40 38 80 52 T160 44 V100H0z" fill="#6A994E"/><rect y="86" width="160" height="14" fill="#DDE5B6"/>
+  <polygon points="52,86 80,44 108,86" fill="#F8F9FA" stroke="#ADB5BD"/><polygon points="80,44 108,86 96,86" fill="#DEE2E6"/>
+  <g fill="#F8F9FA" stroke="#ADB5BD"><rect x="36" y="38" width="4" height="48"/><rect x="120" y="38" width="4" height="48"/><rect x="48" y="48" width="3" height="38"/><rect x="109" y="48" width="3" height="38"/></g>
+  <g fill="#ADB5BD"><polygon points="36,38 38,26 40,38"/><polygon points="120,38 122,26 124,38"/><polygon points="48,48 49.5,39 51,48"/><polygon points="109,48 110.5,39 112,48"/></g>
+{% elif art == "swat" %}
+  <rect width="160" height="100" fill="#D8F3DC"/>
+  <polygon points="0,62 30,30 55,55 85,18 115,50 140,32 160,46 160,100 0,100" fill="#74A57F"/>
+  <polygon points="78,27 85,18 92,27 86,25" fill="#fff"/><polygon points="25,36 30,30 35,36" fill="#fff"/>
+  <path d="M0 76 Q50 60 100 72 T160 66 V100H0z" fill="#52B788"/>
+  <path d="M64 100 Q78 86 96 80 T136 70" stroke="#90E0EF" stroke-width="6" fill="none"/>
+  <g fill="#2D6A4F"><polygon points="16,86 23,66 30,86"/><polygon points="30,88 36,72 42,88"/><polygon points="132,86 139,68 146,86"/></g>
+{% elif art == "gilgit" %}
+  <rect width="160" height="100" fill="#CAF0F8"/>
+  <polygon points="90,90 125,40 160,90" fill="#868E96"/>
+  <polygon points="8,90 70,16 132,90" fill="#6C757D"/>
+  <polygon points="56,33 70,16 86,36 78,32 70,41 63,33" fill="#fff"/><polygon points="118,50 125,40 132,50 125,47" fill="#fff"/>
+  <rect y="84" width="160" height="16" fill="#ADC178"/>
+  <path d="M6 80 Q36 92 66 80" stroke="#6F4E37" stroke-width="1.5" fill="none"/><path d="M6 80v6M66 80v6" stroke="#6F4E37" stroke-width="2"/>
+{% elif art == "naran" %}
+  <rect width="160" height="100" fill="#E0FBFC"/>
+  <polygon points="0,64 35,22 60,50 90,12 125,52 160,30 160,100 0,100" fill="#5E6472"/>
+  <polygon points="82,22 90,12 98,22 90,19" fill="#fff"/><polygon points="28,30 35,22 42,30" fill="#fff"/><polygon points="153,38 160,30 160,38" fill="#fff"/>
+  <path d="M0 76 Q80 66 160 76 V100H0z" fill="#80B918"/>
+  <ellipse cx="80" cy="82" rx="58" ry="10" fill="#48CAE4"/><ellipse cx="80" cy="80" rx="40" ry="4" fill="#90E0EF"/>
+  <path d="M0 92 Q80 86 160 92 V100H0z" fill="#55A630"/>
+{% endif %}
+</svg>
+{%- endmacro %}
+
+{# ---------------------------------------------------------------------------
+   Destination (landmark) card
+   - tapping the picture auto-fills To (keeps dates + party size)
+   - optional "+" quick-adds it to the itinerary
+--------------------------------------------------------------------------- #}
+{% macro dest_card(d, quick_add=False, extra=False) -%}
+{%- set added = d.id in state.quick_added_ids() -%}
+<article class="dest-card{{ ' extra' if extra }}{{ ' is-selected' if state.to_city == d.city }}" data-dest="{{ d.id }}" data-city="{{ d.city }}">
+  <button type="button" class="dest-main" data-select-dest="{{ d.id }}"
+          aria-label="{{ d.label }}, {{ d.landmark }}. Set {{ d.city_info.name }} as destination">
+    <span class="dest-art">{{ landmark(d.art) }}</span>
+    <span class="dest-text"><strong>{{ d.label }}</strong><small>{{ d.landmark }}</small></span>
+  </button>
+  {% if quick_add %}
+  <button type="button" class="quick-add{{ ' added' if added }}" data-quick-add="{{ d.id }}"
+          aria-pressed="{{ 'true' if added else 'false' }}"
+          aria-label="{{ 'Already in itinerary: ' if added else 'Add to itinerary: ' }}{{ d.label }}">
+    <span class="qa-plus">{{ icon("plus") }}</span><span class="qa-check">{{ icon("check") }}</span>
+  </button>
+  {% endif %}
+</article>
+{%- endmacro %}
+
+{# ---------------------------------------------------------------------------
+   Trip inputs: Dates, From, To, No. of people
+--------------------------------------------------------------------------- #}
+{% macro trip_form(compact=False) -%}
+<section class="trip-form{{ ' compact' if compact }}" aria-label="Trip details" id="tripForm">
+  <div class="field-row">
+    <span class="field-label" id="lblDates">Dates</span>
+    <div class="date-pair" role="group" aria-labelledby="lblDates">
+      <label class="date-field">
+        <input type="date" name="start_date" data-trip-field="start_date" value="{{ state.start_date }}" aria-label="Start date">
+      </label>
+      <span class="dash" aria-hidden="true">–</span>
+      <label class="date-field">
+        <input type="date" name="end_date" data-trip-field="end_date" value="{{ state.end_date }}" min="{{ state.start_date }}" aria-label="Return date">
+      </label>
+    </div>
+  </div>
+  {% for key, label, placeholder in [("from_city", "From", "<select departure>"), ("to_city", "To", "<select destination>")] %}
+  <div class="field-row">
+    <label class="field-label" for="inp-{{ key }}">{{ label }}</label>
+    <div class="city-field{{ ' needs-value' if not state[key] }}" data-city-wrap="{{ key }}">
+      <input id="inp-{{ key }}" class="city-input" data-city-field="{{ key }}" list="cityList" autocomplete="off"
+             value="{{ cities[state[key]].name if state[key] else '' }}" placeholder="{{ placeholder }}">
+      <button type="button" class="icon-btn" data-city-search="{{ key }}" aria-label="Search {{ label }} city">{{ icon("search") }}</button>
+      <button type="button" class="icon-btn" data-map="{{ key }}" aria-label="Preview {{ label }} on Google Maps">{{ icon("pin") }}</button>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="field-row people-row">
+    <span class="field-label" id="lblPeople">No. of people</span>
+    <div class="people" role="group" aria-labelledby="lblPeople">
+      {% for key, label, lo, hi in [("adults", "Adults", 1, 9), ("children_under_10", "Children (under 10)", 0, 6)] %}
+      <div class="stepper">
+        <button type="button" class="step" data-step="{{ key }}" data-delta="-1" aria-label="Fewer {{ label }}">{{ icon("minus") }}</button>
+        <input type="number" inputmode="numeric" min="{{ lo }}" max="{{ hi }}" value="{{ state[key] }}" data-trip-field="{{ key }}" aria-label="{{ label }}">
+        <button type="button" class="step" data-step="{{ key }}" data-delta="1" aria-label="More {{ label }}">{{ icon("plus") }}</button>
+        <small>{{ label }}</small>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="form-error" id="tripError" role="alert"></p>
+</section>
+<datalist id="cityList">{% for c in city_list %}<option value="{{ c.name }}">{{ c.country }}</option>{% endfor %}</datalist>
+{%- endmacro %}
+
+{% macro search_cta() -%}
+<div class="search-cta{{ ' ready' if state.to_city }}" id="searchCta">
+  <p class="trip-summary" id="tripSummary" aria-live="polite">
+    {{ cities[state.from_city].name if state.from_city else "Anywhere" }} → {{ cities[state.to_city].name if state.to_city else "Choose destination" }}
+    · {{ state.start_date|nice_date }}–{{ state.end_date|nice_date }} · {{ state.adults }} adult{{ 's' if state.adults != 1 }}{% if state.children_under_10 %} + {{ state.children_under_10 }} child{{ 'ren' if state.children_under_10 != 1 }}{% endif %}
+  </p>
+  <a class="btn primary block" href="{{ url_for('results') }}" id="searchBtn" data-needs-network>{{ icon("search") }} Search fares, stays &amp; food</a>
+</div>
+{%- endmacro %}

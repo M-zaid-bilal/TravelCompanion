@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Shared itinerary{% endblock %}
+
+{% block screen %}
+<header class="app-head">
+  <div class="grow"><small class="eyebrow">Shared with you · read-only</small>
+    <h1>{{ shared.profile.name.split()[0] }}'s Travel Itinerary</h1></div>
+</header>
+<p class="edit-banner">{{ m.icon("eye", "inline") }} You're viewing a shared link. Only the trip owner can edit it.</p>
+{% with st=shared, readonly=True %}{% include "_itinerary_body.html" %}{% endwith %}
+{% endblock %}
+
+{% block page_data %}
+<script>window.OTC.itinerary = {{ itinerary_json|safe }}; window.OTC.readonly = true;</script>
+{% endblock %}
+
+{% block notes %}
+<ul class="notes"><li>This is what an invited family member sees: blocks and the date grid work, editing is off.</li></ul>
+{% endblock %}

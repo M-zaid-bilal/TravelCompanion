@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Search results{% endblock %}
+
+{% block screen %}
+<header class="app-head sticky">
+  <a class="icon-btn" href="{{ url_for(state.last_home) }}" aria-label="Back to home">{{ m.icon("left") }}</a>
+  <div class="grow">
+    <small class="eyebrow">Search results</small>
+    <p class="trip-chip">
+      <b>{{ cities[state.from_city].name if state.from_city else "Anywhere" }} → {{ cities[state.to_city].name if state.to_city else "?" }}</b><br>
+      {{ state.start_date|nice_date }}–{{ state.end_date|nice_date }} · {{ state.nights() }} night{{ 's' if state.nights() != 1 }} ·
+      {{ state.adults }}A{% if state.children_under_10 %} + {{ state.children_under_10 }}C{% endif %}
+    </p>
+  </div>
+  <a class="btn small ghost" href="{{ url_for(state.last_home) }}">{{ m.icon("edit") }} Edit</a>
+</header>
+
+{% if state.offline_mode %}
+  <div class="empty">
+    {{ m.icon("cloud-off", "big") }}
+    <h2>Search needs internet</h2>
+    <p>Fares, stays and restaurants are live data. Your saved itinerary still works offline.</p>
+    <a class="btn primary" href="{{ url_for('itinerary') }}">Open saved itinerary</a>
+  </div>
+{% elif not state.to_city %}
+  <div class="empty">
+    {{ m.icon("pin", "big") }}
+    <h2>Where are you going?</h2>
+    <p>Pick a destination to see two-way fares, stays, food and sights.</p>
+    <div class="chip-row">
+      {% for region in ("local", "international") %}{% for d in trending[region][:3] %}
+      <button class="chip" data-select-dest="{{ d.id }}" data-then="reload">{{ d.label }}</button>
+      {% endfor %}{% endfor %}
+    </div>
+  </div>
+{% else %}
+  <div class="tabs" role="tablist" aria-label="Result type">
+    {% for key, label, ico in [("fares", "Fares", "plane"), ("stays", "Stays", "bed"), ("dining", "Dining", "food"), ("sights", "Sights", "camera")] %}
+    <button role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}" aria-selected="{{ 'true' if tab == key else 'false' }}"
+            data-tab="{{ key }}">{{ m.icon(ico) }} {{ label }}</button>
+    {% endfor %}
+  </div>
+
+  {# ---------------- FR2: two-way fares ---------------- #}
+  <section class="panel" role="tabpanel" id="panel-fares" aria-labelledby="tab-fares" {{ '' if tab == 'fares' else 'hidden' }}>
+    {% if not state.from_city %}
+      <p class="empty-inline">Set <b>From</b> on the home screen to see fares.</p>
+    {% elif not fares %}
+      <p class="empty-inline">No transport found between these cities.</p>
+    {% else %}
+      <p class="muted small">{{ '%.0f'|format(distance) }} km apart · two-way prices for {{ state.adults }} adult{{ 's' if state.adults != 1 }}{% if state.children_under_10 %} and {{ state.children_under_10 }} child{{ 'ren' if state.children_under_10 != 1 }} (under-10 discount applied){% endif %}.</p>
+      {% for f in fares %}
+      <article class="card fare">
+        <div class="fare-ico mode-{{ f.mode }}">{{ m.icon({"flight": "plane", "bus": "bus", "train": "train", "car": "car"}[f.mode]) }}</div>
+        <div class="grow">
+          <b>{{ f.carrier }}</b> {% if f.cheapest %}<span class="tag good">Cheapest</span>{% endif %}<br>
+          <small class="muted">{{ f.mode_label }} · {{ f.duration }} · departs {{ f.depart }}</small><br>
+          <small>{{ f.per_adult|pkr }} {{ f.unit }}{% if f.per_child %} · child {{ f.per_child|pkr }}{% endif %}</small>
+        </div>
+        <div class="price-col">
+          <b class="price">{{ f.total|pkr }}</b><small class="muted">total two-way</small>
+          <button class="btn small primary" data-add="fare" data-id="{{ f.id }}">{{ m.icon("plus") }} Add</button>
+        </div>
+      </article>
+      {% endfor %}
+    {% endif %}
+  </section>
+
+  {# ---------------- FR3 / FR4: stays with filters ---------------- #}
+  <section class="panel" role="tabpanel" id="panel-stays" aria-labelledby="tab-stays" {{ '' if tab == 'stays' else 'hidden' }}>
+    <form class="filters" method="get" data-autosubmit>
+      <input type="hidden" name="tab" value="stays">
+      <label>Sort by
+        <select name="sort">{% for key, val in sorts.items() %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ val[0] }}</option>{% endfor %}</select></label>
+      <label>Type
+        <select name="type"><option value="">All</option>{% for t in ["hotel", "lodge", "guesthouse", "camping"] %}<option value="{{ t }}" {{ 'selected' if stay_type == t }}>{{ t|capitalize }}</option>{% endfor %}</select></label>
+      <label>Min rating
+        <select name="min_rating">{% for r in [0, 4.0, 4.3, 4.5] %}<option value="{{ r }}" {{ 'selected' if min_rating == r }}>{{ 'Any' if r == 0 else r ~ '+' }}</option>{% endfor %}</select></label>
+      <label class="range">Max price / night <output id="maxOut">{{ max_price|pkr }}</output>
+        <input type="range" name="max_price" min="2000" max="{{ ceiling }}" step="1000" value="{{ max_price }}" data-output="#maxOut"></label>
+    </form>
+    {% for s in stays %}
+    <article class="card stay">
+      <div class="grow">
+        <b>{{ s.name }}</b> <span class="tag">{{ s.type|capitalize }}</span><br>
+        {{ m.stars(s.rating) }} <small class="muted">({{ "{:,}".format(s.reviews) }} reviews)</small><br>
+        <small>{{ m.icon("pin", "inline") }} {{ s.spot_km }} km to <b>{{ s.nearest_spot }}</b></small>
+        <div class="amen">{% for a in s.amenities %}<span>{{ a }}</span>{% endfor %}</div>
+      </div>
+      <div class="price-col">
+        <b class="price">{{ s.price|pkr }}</b><small class="muted">per night</small>
+        <small>{{ s.total|pkr }} for {{ state.nights() or 1 }}n × {{ s.rooms }} room{{ 's' if s.rooms != 1 }}</small>
+        <button class="btn small ghost" data-add="stay" data-id="{{ s.id }}">{{ m.icon("plus") }} Save</button>
+        <button class="btn small primary" data-add="stay" data-id="{{ s.id }}" data-prebook="1">Pre-book</button>
+      </div>
+    </article>
+    {% else %}
+    <p class="empty-inline">No stays match these filters. Try a higher price or lower rating.</p>
+    {% endfor %}
+  </section>
+
+  {# ---------------- FR10: dining ---------------- #}
+  <section class="panel" role="tabpanel" id="panel-dining" aria-labelledby="tab-dining" {{ '' if tab == 'dining' else 'hidden' }}>
+    <div class="chip-row" role="group" aria-label="Cuisine filter">
+      <a class="chip{{ ' on' if not cuisine }}" href="?tab=dining">All</a>
+      {% for c in cuisines %}<a class="chip{{ ' on' if cuisine == c }}" href="?tab=dining&amp;cuisine={{ c|urlencode }}">{{ c }}</a>{% endfor %}
+    </div>
+    {% for d in dining %}
+    <article class="card">
+      <div class="grow">
+        <b>{{ d.name }}</b> <span class="tag">{{ d.cuisine }}</span><br>
+        {{ m.stars(d.rating) }}<br>
+        <small class="muted">{{ d.timings }} · {{ d.km }} km from centre</small><br>
+        <small>Must try: <b>{{ d.must_try }}</b></small>
+      </div>
+      <div class="price-col">
+        <b class="price">{{ d.price_for_two|pkr }}</b><small class="muted">for two</small>
+        <button class="btn small primary" data-add="dining" data-id="{{ d.id }}">{{ m.icon("plus") }} Add</button>
+      </div>
+    </article>
+    {% else %}
+    <p class="empty-inline">No restaurants listed here yet.</p>
+    {% endfor %}
+  </section>
+
+  {# ---------------- FR8: sightseeing with reviews ---------------- #}
+  <section class="panel" role="tabpanel" id="panel-sights" aria-labelledby="tab-sights" {{ '' if tab == 'sights' else 'hidden' }}>
+    {% for s in sights %}
+    <article class="card sight">
+      <div class="grow">
+        <b>{{ s.name }}</b> <span class="tag">{{ s.category }}</span><br>
+        {{ m.stars(s.rating) }}<br>
+        <small class="muted">Entry {{ 'free' if s.fee == 0 else (s.fee|pkr) }} · best time: {{ s.best_time }}</small>
+        <details class="reviews"><summary>{{ s.reviews|length }} review{{ 's' if s.reviews|length != 1 }}</summary>
+          {% for r in s.reviews %}<p><b>{{ r.user }}</b> {{ '★' * r.stars }}<br>{{ r.text }}</p>{% endfor %}
+        </details>
+      </div>
+      <div class="price-col">
+        <button class="btn small primary" data-add="sight" data-id="{{ s.id }}">{{ m.icon("plus") }} Add</button>
+      </div>
+    </article>
+    {% else %}
+    <p class="empty-inline">No sightseeing spots listed yet.</p>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>Fares are two-way PKR estimates for your whole group (children under 10 get a discount).</li>
+  <li><b>Stays</b>: change sort, type, rating or the price slider; results update straight away.</li>
+  <li>Every <b>Add</b> / <b>Pre-book</b> button puts the item into the itinerary (watch the badge).</li>
+  <li>Open a sight's reviews to read what other travellers said.</li>
+  <li>Turn on <b>Simulate offline</b> to see how search behaves without internet.</li>
+</ul>
+{% endblock %}
