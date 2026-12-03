@@ -18,7 +18,7 @@
 {% if plan and not state.offline_mode %}
 {# Trip plan switcher: pick which destination to search. Edits sync to the itinerary. #}
 <nav class="plan-strip" aria-label="Trip plan: choose a destination to search">
-  {% if state.from_city %}<span class="plan-end">{{ cities[state.from_city].short }}</span><span class="plan-arrow" aria-hidden="true">→</span>{% endif %}
+  {% if state.from_city %}<button type="button" class="plan-end" data-open="plan" title="Change where the trip starts" aria-label="From {{ cities[state.from_city].name }}. Change start city">{{ cities[state.from_city].short }}</button><span class="plan-arrow" aria-hidden="true">→</span>{% endif %}
   {% for p in plan %}
   <a class="plan-stop{{ ' on' if p.index == stop.index }}" href="{{ url_for('results', tab=tab, stop=p.index) }}"
      {{ 'aria-current=true' if p.index == stop.index }}>
@@ -262,7 +262,7 @@
 {% block notes %}
 <ul class="notes">
   <li>Fares are two-way PKR estimates for your whole group (children under 10 get a discount).</li>
-  <li><b>Trip plan</b>: tap <b>Add stop</b> to plan e.g. Karachi → Islamabad → Gilgit. Tap a stop in the strip to see its one-way fares, stays, food and sights for its own dates. The itinerary updates by itself.</li>
+  <li><b>Trip plan</b>: tap <b>Add stop</b> to plan e.g. Karachi → Islamabad → Gilgit. Tap a stop in the strip to see its one-way fares, stays, food and sights for its own dates. Tap the start city (e.g. <b>Khi</b>) to change where the trip starts. The itinerary updates by itself.</li>
   <li><b>Stays</b> start with <b>Recommended for you</b>: a Match % for your party, dates and plan, with the reasons. Open <i>why?</i> on a card for the score breakdown.</li>
   <li>Filter stays by price, minimum rating, type, and distance to <b>any tourist spot</b> (e.g. pick Faisal Mosque, then <i>Within 3 km</i>).</li>
   <li>Tap <b>“N reviews ›”</b> on any stay or restaurant to read reviews, filter by trip type or stars, mark them helpful, or write your own (rating updates live).</li>

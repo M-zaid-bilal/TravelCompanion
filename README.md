@@ -4,26 +4,26 @@ A working Python (Flask) prototype of the **Customer (Traveler)**, **Restaurant 
 
 ### Customer (Traveler)
 
-| Screen | URL | Sketch |
-|--------|-----|--------|
-| View 1 · Customer Mega View | `/mega` | "View 1: (Customer Mega View)" |
-| View 2 · Customer Minimalist View (default home) | `/minimal` | "View 2: Customer Minimalist" |
-| Interactive Search Results | `/results` | PRD FR2, FR3, FR4, FR8, FR10 |
-| Customer Itinerary View | `/itinerary` | "Itinerary View – Customer" |
-| Read-only shared itinerary | `/share/<token>` | FR5 share |
-| Flow diagrams (Mermaid) | `/flows` | — |
+| Screen                                            | URL                | Sketch                         |
+| ------------------------------------------------- | ------------------ | ------------------------------ |
+| View 1 · Customer Mega View                      | `/mega`          | "View 1: (Customer Mega View)" |
+| View 2 · Customer Minimalist View (default home) | `/minimal`       | "View 2: Customer Minimalist"  |
+| Interactive Search Results                        | `/results`       | PRD FR2, FR3, FR4, FR8, FR10   |
+| Customer Itinerary View                           | `/itinerary`     | "Itinerary View – Customer"   |
+| Read-only shared itinerary                        | `/share/<token>` | FR5 share                      |
+| Flow diagrams (Mermaid)                           | `/flows`         | —                             |
 
 ### Restaurant Owner (Vendor) — Ali's Kitchen, Karachi
 
-| Screen | URL | Sketch |
-|--------|-----|--------|
-| Clean Restaurant Dashboard | `/restaurant` | "Clean Restaurant" |
-| Menu Management | `/restaurant/menu` | "Menu Mgmt" |
+| Screen                     | URL                  | Sketch             |
+| -------------------------- | -------------------- | ------------------ |
+| Clean Restaurant Dashboard | `/restaurant`      | "Clean Restaurant" |
+| Menu Management            | `/restaurant/menu` | "Menu Mgmt"        |
 
 ### Hotel Owner — Margalla View Hotel, Islamabad
 
-| Screen | URL | Sketch |
-|--------|-----|--------|
+| Screen                                                    | URL        | Sketch                  |
+| --------------------------------------------------------- | ---------- | ----------------------- |
 | Hotel Owner Dashboard (Dashboard / Rooms / Calendar tabs) | `/hotel` | "Hotel Owner Dashboard" |
 
 The owner sides are linked to the traveller side: promotions, offers, menu prices and opening hours appear on Ali's Kitchen in Search → Dining, where travellers can **Book table**; live rates and rooms left appear on Margalla View Hotel in Search → Stays, where **Pre-book** sends an Incoming Booking Alert to the hotel owner. Switch roles from the prototype bar, or with *Traveller* in the owner bottom navigation.
@@ -94,6 +94,7 @@ travel_companion/
 ## How state works
 
 `state.py` keeps one `TripState` per browser session in server memory, shared by all three roles so the links between them can be demonstrated in one browser.
+
 - Customer: `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`.
 - Restaurant: `active_role`, `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `menu_items`, `popular_dishes`, `active_offers`, `active_promotions`, `booking_notification_visible`.
 - Hotel: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`. Extra fields make the remaining controls work: `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `share_token`.
@@ -102,29 +103,29 @@ Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripSt
 
 ## Requirement coverage
 
-| PRD item | Where |
-|----------|-------|
-| FR1 Location & destination selection | Trip form (preset list, Q picker, pin + Google Maps, landmark cards) |
-| Multiple destinations (brief: 2–3 destinations) | **Trip plan**: To + up to 3 more stops with nights each (Add stop on the home form or Search). Search has a stop switcher; each stop shows its one-way leg fares (plus the trip home on the last stop), stays, food and sights for its own dates. The itinerary syncs a block per stop and a travel block per leg |
-| FR2 Two-way fares in PKR | Results → Fares (flight / bus / train / private car, child discount) |
-| FR3 Stay recommendations | Results → Stays: *Recommended for you* top picks + a Match % on every stay (hotel, lodge, guesthouse, camping) with reasons and a score breakdown (`stay_service.py`) |
-| FR4 Filter by price, nearest tourist spot, rating | Results → Stays: price slider, min rating (live, incl. new reviews), type, and distance to **any** tourist spot in the city (real coordinates) with *Within 1/3/5/10 km* |
-| Reviews of accommodation & restaurants | *N reviews ›* on every stay and restaurant: rating bars, aspect scores, filter by stars / trip type, sort, Helpful, write / delete your own; owners reply from **Guest Reviews** on both dashboards (`reviews.py`) |
-| FR5 Calendar + invite + collaboration | [12] sync with Google Calendar links and .ics, Share link, Invite |
-| FR6 Party size | Adults + Children (under 10) steppers |
-| FR7 Date filtering | Start / return dates, itinerary calendar grid |
-| FR8 Sightseeing with reviews | Results → Sights, itinerary Sightseeing tags |
-| FR9 Authentication / guest | Profile, sign out to guest, Change Password |
-| FR10 Dining discovery | Results → Dining |
-| NFR4 Offline | Offline view badges (localStorage cache) + *Simulate offline* |
-| NFR6 Landmark visuals | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill |
-| NFR8 Extensibility | Add a city to `mock_data.py` and it appears everywhere |
-| Restaurant: show/update timings | Op Hours Edit (day by day or ranges) |
-| Restaurant: share/update menu | Inline prices, per-item and menu-level Change Price, availability, More |
-| Restaurant: see/promote popular dishes | Popular Dishes + Promote, Release Offer |
-| Hotel: update status in real time, avoid overbooking | Room Status switches, Daily Rates, occupancy, room assignment on pre-book |
-| Booking window (6 months ahead) | Hotel rates for any date in the window, Calendar tab month by month, traveller Pre-book and Book table up to 6 months ahead; one setting, `BOOKING_WINDOW_MONTHS` in `services.py` |
-| Hotel: notifications for new bookings | Bell + Incoming Booking Alerts (accept / decline / view) |
+| PRD item                                             | Where                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR1 Location & destination selection                 | Trip form (preset list, Q picker, pin + Google Maps, landmark cards)                                                                                                                                                                                                                                                                                                            |
+| Multiple destinations (brief: 2–3 destinations)     | **Trip plan**: To + up to 3 more stops with nights each (Add stop on the home form or Search); the start city (From) can be changed in the same sheet. Search has a stop switcher; each stop shows its one-way leg fares (plus the trip home on the last stop), stays, food and sights for its own dates. The itinerary syncs a block per stop and a travel block per leg |
+| FR2 Two-way fares in PKR                             | Results → Fares (flight / bus / train / private car, child discount)                                                                                                                                                                                                                                                                                                           |
+| FR3 Stay recommendations                             | Results → Stays: *Recommended for you* top picks + a Match % on every stay (hotel, lodge, guesthouse, camping) with reasons and a score breakdown (`stay_service.py`)                                                                                                                                                                                                      |
+| FR4 Filter by price, nearest tourist spot, rating    | Results → Stays: price slider, min rating (live, incl. new reviews), type, and distance to **any** tourist spot in the city (real coordinates) with *Within 1/3/5/10 km*                                                                                                                                                                                               |
+| Reviews of accommodation & restaurants               | *N reviews ›* on every stay and restaurant: rating bars, aspect scores, filter by stars / trip type, sort, Helpful, write / delete your own; owners reply from **Guest Reviews** on both dashboards (`reviews.py`)                                                                                                                                                   |
+| FR5 Calendar + invite + collaboration                | [12] sync with Google Calendar links and .ics, Share link, Invite                                                                                                                                                                                                                                                                                                               |
+| FR6 Party size                                       | Adults + Children (under 10) steppers                                                                                                                                                                                                                                                                                                                                           |
+| FR7 Date filtering                                   | Start / return dates, itinerary calendar grid                                                                                                                                                                                                                                                                                                                                   |
+| FR8 Sightseeing with reviews                         | Results → Sights, itinerary Sightseeing tags                                                                                                                                                                                                                                                                                                                                   |
+| FR9 Authentication / guest                           | Profile, sign out to guest, Change Password                                                                                                                                                                                                                                                                                                                                     |
+| FR10 Dining discovery                                | Results → Dining                                                                                                                                                                                                                                                                                                                                                               |
+| NFR4 Offline                                         | Offline view badges (localStorage cache) + *Simulate offline*                                                                                                                                                                                                                                                                                                                 |
+| NFR6 Landmark visuals                                | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill                                                                                                                                                                                                                                                                                                     |
+| NFR8 Extensibility                                   | Add a city to `mock_data.py` and it appears everywhere                                                                                                                                                                                                                                                                                                                        |
+| Restaurant: show/update timings                      | Op Hours Edit (day by day or ranges)                                                                                                                                                                                                                                                                                                                                            |
+| Restaurant: share/update menu                        | Inline prices, per-item and menu-level Change Price, availability, More                                                                                                                                                                                                                                                                                                         |
+| Restaurant: see/promote popular dishes               | Popular Dishes + Promote, Release Offer                                                                                                                                                                                                                                                                                                                                         |
+| Hotel: update status in real time, avoid overbooking | Room Status switches, Daily Rates, occupancy, room assignment on pre-book                                                                                                                                                                                                                                                                                                       |
+| Booking window (6 months ahead)                      | Hotel rates for any date in the window, Calendar tab month by month, traveller Pre-book and Book table up to 6 months ahead; one setting, `BOOKING_WINDOW_MONTHS` in `services.py`                                                                                                                                                                                          |
+| Hotel: notifications for new bookings                | Bell + Incoming Booking Alerts (accept / decline / view)                                                                                                                                                                                                                                                                                                                        |
 
 Out of scope by design: Admin screens, real payments, real accounts.
 

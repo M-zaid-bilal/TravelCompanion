@@ -407,6 +407,9 @@ def api_plan():
     if action == "add":
         error = state.plan_add_stop(data.get("city"), _number(data.get("nights"), 2, int))
         message = None if error else f"{CITIES[data['city']]['name']} added to your trip plan"
+    elif action == "from":
+        error = state.plan_set_from(data.get("city"))
+        message = None if error else f"Trip now starts and ends in {CITIES[data['city']]['name']}"
     elif action == "remove":
         name = CITIES[state.plan()[index]["city"]]["name"] if 0 <= index < len(state.plan()) else ""
         error = state.plan_remove_stop(index)

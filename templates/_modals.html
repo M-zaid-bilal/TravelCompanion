@@ -135,8 +135,18 @@
 {% set trip_plan = state.plan() %}
 <section class="sheet" id="modal-plan" role="dialog" aria-modal="true" aria-labelledby="ttlPlan" hidden>
   <header class="sheet-head"><h2 id="ttlPlan">{{ m.icon("pin") }} Trip plan</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  {% set plan_used = trip_plan|map(attribute='city')|list %}
+  <form class="row gap plan-from" data-plan-from>
+    <label class="grow">Start from (trip returns here)
+      <select name="city" required>
+        {% for region, label in [("local", "Pakistan"), ("international", "International")] %}
+        <optgroup label="{{ label }}">{% for c in city_list if c.region == region and c.id not in plan_used %}<option value="{{ c.id }}" {{ 'selected' if c.id == state.from_city }}>{{ c.name }}</option>{% endfor %}</optgroup>
+        {% endfor %}
+      </select></label>
+  </form>
   {% if not trip_plan %}
   <p class="muted">Choose your first destination (To) on the home screen, then add more stops here.</p>
+  <p class="form-error" role="alert"></p>
   {% else %}
   <p class="muted small">Your route, in order. Stop dates follow from the start date ({{ state.start_date|nice_date('%d %b') }}) and the nights at each stop. The itinerary updates by itself.</p>
   <ol class="plan-list">

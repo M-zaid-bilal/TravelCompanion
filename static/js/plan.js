@@ -1,6 +1,6 @@
 /* ==========================================================================
    Trip plan sheet (templates/_modals.html -> #modal-plan)
-   Add / remove / reorder stops and change nights. Each change calls
+   Change the start city, add / remove / reorder stops and change nights. Each change calls
    /api/plan, which also syncs the itinerary, then reloads the page so the
    home form, the Search switcher and the itinerary all show the new plan.
    ========================================================================== */
@@ -36,6 +36,12 @@
     const data = Object.fromEntries(new FormData(form).entries());
     if (!data.city) return showError("Choose a city to add.");
     send({ action: "add", city: data.city, nights: data.nights });
+  });
+
+  // Changing the start city applies straight away
+  document.addEventListener("change", (e) => {
+    const select = e.target.closest("[data-plan-from] select");
+    if (select) send({ action: "from", city: select.value });
   });
 
   // Keep the sheet open after the reload so several edits feel like one task

@@ -285,6 +285,18 @@ class TripState:
         self._set_plan(items)
         return None
 
+    def plan_set_from(self, city_id):
+        """Change where the trip starts (and returns to). Legs and fares follow."""
+        if city_id not in CITIES:
+            return "Pick a city from the list."
+        if city_id == self.from_city:
+            return None
+        if city_id in self.plan_cities():
+            return f"{CITIES[city_id]['name']} is a destination on your trip plan. Remove it first, or pick another start."
+        self.from_city = city_id
+        self.sync_plan_blocks()
+        return None
+
     def plan_remove_stop(self, index):
         items = self._plan_items()
         if not 0 <= index < len(items):

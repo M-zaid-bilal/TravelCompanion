@@ -1,9 +1,11 @@
 # Our Travel Companion v1.0.0 — Interaction Specification
 
-Scope: Customer (Traveler) flow (sections 1–6), Restaurant Owner / Vendor (sections 7–8), Hotel Owner (section 9) and the links between them (section 10). Admin screens are out of scope.
+Scope: Customer (Traveler) flow (sections 1–6), Restaurant Owner / Vendor (sections 7–8), Hotel Owner (section 9), the links between them (section 10), the destination recommender (section 11), multi-destination trip plans (section 12) and reviews for stays and restaurants (section 13). Admin screens are out of scope.
 Each row lists the control, what the user does, what the system does (state change + visible feedback), and the PRD requirement it traces to.
 
-State keys referred to below live in `state.py → TripState`: `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`, plus `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`.
+State keys referred to below live in `state.py → TripState`: `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`, plus `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `max_budget_pkr`, the trip plan (`stops`, `to_nights`, `active_stop`) and reviews (`user_reviews`, `review_replies`, `helpful_votes`).
+
+Booking window: tables, hotel pre-bookings and hotel rates accept dates from today up to **6 months ahead** (`services.BOOKING_WINDOW_MONTHS`).
 
 ---
 
@@ -13,11 +15,12 @@ State keys referred to below live in `state.py → TripState`: `start_date`, `en
 |---|---------|-------------|--------------------------------|------|
 | 1.1 | Start date `[calendar]` | Pick a date | `start_date` saved. If it passes the return date, `end_date` moves with it. Return picker's minimum updates. | FR7 |
 | 1.2 | Return date `[calendar]` | Pick a date | `end_date` saved. Earlier than start shows "Return date must be on or after the start date." with a red outline; state is not changed. | FR7 |
-| 1.3 | From / To text field | Type a city name (autocomplete list) | Name is matched to the preset list and `from_city` / `to_city` saved. Unknown names show an inline error. From = To is rejected. | FR1 |
+| 1.3 | From / To text field | Type a city name (autocomplete list) | Name is matched to the preset list and `from_city` / `to_city` saved. Unknown names show an inline error. From = To is rejected. On a trip plan, From can't be one of the stops and To can't repeat a later stop. From can also be changed in the Trip plan sheet (12.2). | FR1 |
 | 1.4 | **Q** (search) icon | Tap | Opens the *Choose city* sheet: searchable list grouped Pakistan / International with airport codes. Tapping a city fills the field, saves state, closes the sheet. | FR1 |
 | 1.5 | **Pin** icon | Tap | Opens the *Location preview* sheet with an embedded Google Map of the chosen city and an *Open Google Maps* link. *Use my location* asks for geolocation and fills the nearest supported city. | FR1 |
 | 1.6 | Adults / Children steppers | Tap − / + or type | `adults` (1–9) and `children_under_10` (0–6) saved. Limits show a toast. Fares and room counts on Results use these values. | FR6 |
-| 1.7 | Trip summary + **Search** | Read / tap | Summary line updates live ("Karachi → Lahore · 03 Dec–06 Dec · 2 adults + 1 child"). Search opens the Results view. | FR1, FR7 |
+| 1.7 | **Stops** row (shown once To is set) | Tap *Add stop* / *Edit trip plan* | Opens the Trip plan sheet (section 12). With more than one destination the row lists the route with nights, e.g. "Islamabad (3n) → Gilgit (2n)". | FR1 |
+| 1.8 | Trip summary + **Search** | Read / tap | Summary line updates live ("Karachi → Lahore · 03 Dec–06 Dec · 2 adults + 1 child", or the whole route on a trip plan: "Karachi → Islamabad → Gilgit → Karachi"). Search opens the Results view. | FR1, FR7 |
 
 ## 2. View 1 — Customer Mega View
 
@@ -49,13 +52,16 @@ State keys referred to below live in `state.py → TripState`: `start_date`, `en
 |---|---------|-------------|--------------------------------|------|
 | 4.1 | Header chip / Edit | Tap Edit or back | Returns to the last home view with inputs intact. | — |
 | 4.2 | Tabs: Fares · Stays · Dining · Sights | Tap | Switches panel; URL `?tab=` updates so refresh keeps the tab. | — |
-| 4.3 | Fare cards | View | Two-way PKR estimates for the whole party. Flights (domestic or international carriers), Daewoo / Faisal Movers buses, Pakistan Railways trains, and private car for northern areas. Children under 10 pay 75% (flights) or 50% (bus/train). Cheapest is tagged. | FR2, FR6 |
-| 4.4 | Fare **Add** | Tap | Adds an outbound transit block on the start date and a return block on the end date. | FR2 |
-| 4.5 | Stay filters: Sort (price / nearest tourist spot / rating), Type, Min rating, Max price slider | Change | Page reloads with filtered and sorted stays; slider shows the live value. | FR3, FR4 |
-| 4.6 | Stay **Save** / **Pre-book** | Tap | Adds the stay to that city's block with check-in / check-out events; status *Saved* or *Pre-booked*. Button turns into ✓. | FR3 |
-| 4.7 | Dining cuisine chips + **Add** | Tap | Filters restaurants; Add puts the restaurant into the city block's Dining list. | FR10 |
-| 4.8 | Sights reviews + **Add** | Expand / tap | Shows user reviews; Add appends the sight to the city block's Sightseeing tags. | FR8 |
-| 4.9 | Empty states | No destination / offline | No destination: quick destination chips. Offline: explains that search needs internet and links to the saved itinerary. | NFR4 |
+| 4.2a | Route strip (From → stops → From) | Tap a stop | `active_stop` set (`?stop=`). Every tab now shows that stop's city, dates and nights; a note reads "Showing Gilgit, stop 2 of 2 …". Tapping the From city or *Add stop* / *Edit plan* opens the Trip plan sheet. | FR1, FR7 |
+| 4.3 | Fare cards | View | Two-way PKR estimates for the whole party (one-way per leg on a trip plan: the leg into the stop and, for the last stop, the trip home). Flights (domestic or international carriers), Daewoo / Faisal Movers buses, Pakistan Railways trains, and private car for northern areas. Children under 10 pay 75% (flights) or 50% (bus/train). Cheapest is tagged. | FR2, FR6 |
+| 4.4 | Fare **Add** | Tap | Single destination: adds an outbound transit block on the start date and a return block on the end date. Trip plan: fills that leg's travel block (e.g. "ISB - Glt"). | FR2 |
+| 4.5 | **Recommended for you** (top 3 stays) | View / tap *why?* | Every stay gets a **Match %** for this stop: 30% guest rating, 25% distance to the spots you care about, 20% value for money, 15% fit for your party, 10% what travellers like you rate it. The best one is tagged *Best match*; each card shows two reasons and any caveat (far away, camping with children under 10, sold out). *why?* shows the score per factor. | FR3 |
+| 4.6 | Stay filters: Sort (best match / price / nearest tourist spot / rating / most reviewed), **Near tourist spot** (any sight in the city), **Within** 1 / 3 / 5 / 10 km, Type (hotel, lodge, guesthouse, camping), Min rating, Max price slider | Change | Page reloads with filtered and sorted stays. Distances are measured to the chosen spot (or to the sights already on your itinerary, otherwise to each stay's nearest spot). Ratings include reviews written in this session. Shows "n of m stays" and a *Clear filters* link. | FR3, FR4 |
+| 4.7 | Stay **Save** / **Pre-book** | Tap | Adds the stay to that city's block with check-in / check-out events for the stop's dates; status *Saved* or *Pre-booked*. Button turns into ✓. Pre-book is refused for dates in the past or more than 6 months ahead. | FR3 |
+| 4.8 | Dining cuisine chips, Sort (top rated / most reviewed / price for two / nearest) + **Add** | Tap | Filters and sorts restaurants; Add puts the restaurant into the city block's Dining list. | FR10 |
+| 4.9 | **N reviews ›** on a stay or restaurant card | Tap | Opens the Reviews sheet (section 13). | FR8 |
+| 4.10 | Sights reviews + **Add** | Expand / tap | Shows user reviews; Add appends the sight to the city block's Sightseeing tags. | FR8 |
+| 4.11 | Empty states | No destination / offline | No destination: quick destination chips. Offline: explains that search needs internet and links to the saved itinerary. | NFR4 |
 
 ## 5. Customer Itinerary View
 
@@ -71,13 +77,14 @@ State keys referred to below live in `state.py → TripState`: `start_date`, `en
 | 5.8 | Bottom calendar grid (6 columns, 24 days per page, ◀ ▶) | Tap a date | `selected_date` saved. If a block covers it: scroll to the block, highlight it and that day's events, and show *＋ Add for <date>* and *↓ Calendar*. If nothing is planned: open the Day sheet directly. Tapping the selected date again also opens the Day sheet. | FR7 |
 | 5.9 | Day sheet | Choose type, time, text (+ city on a free day) → Add | Item is added to the block for that date (or a new one-day block is created), the page refreshes and the sheet reopens on the same day. Items listed in the sheet can be removed. | FR5 |
 | 5.10 | Shared link view | Open `/share/<token>` | Read-only copy: pills and grid work, edit controls hidden. | FR5 |
+| 5.11 | Trip plan blocks | Any trip plan change (section 12) | One block per stop with its own dates and nights, plus a travel block per leg including the trip home. Stays, sights and dining already added stay in their city block; the check-in / check-out dates move with the stop. Removing a stop keeps its block if you added anything to it. | FR1, FR5 |
 
 ## 6. Cross-cutting states
 
 | # | State | Trigger | Behaviour | Req. |
 |---|-------|---------|-----------|------|
-| 6.1 | Guest | Profile → *Sign out (guest)* | Browsing, search and adding to the itinerary still work. Share, Invite, Calendar and Change Password show "Sign in to use this" and open Profile. | FR9 |
-| 6.2 | Offline | Prototype bar → *Simulate offline* | Offline banner; Results shows the offline empty state; Share / Invite / Calendar / Password / fare add return "You are offline". The itinerary stays fully viewable. | NFR4 |
+| 6.1 | Guest | Profile → *Sign out (guest)* | Browsing, search, reading reviews, the trip plan and adding to the itinerary still work. Share, Invite, Calendar, Change Password and *Write a review* show "Sign in to use this" and open Profile. | FR9 |
+| 6.2 | Offline | Prototype bar → *Simulate offline* | Offline banner; Results shows the offline empty state; Share / Invite / Calendar / Password / fare add / writing a review return "You are offline". The itinerary stays fully viewable. | NFR4 |
 | 6.3 | Reset | Prototype bar | *Reset sample trip* restores the sketch's itinerary; *Start empty trip* clears it. | — |
 
 ## 7. Restaurant Owner · Clean Restaurant Dashboard (`/restaurant`)
@@ -94,6 +101,7 @@ State keys: `active_role`, `restaurant_profile`, `operating_hours`, `recent_orde
 | 7.5 | Current Bookings · **Confirm all bookings** | Tap | Every *Pending* booking becomes *Confirmed*; button turns into a disabled *All confirmed*; toast reports how many changed. | — |
 | 7.6 | Booking row · Confirm / Decline | Tap | Changes that booking only. Bookings outside the day's opening hours show a ⚠ warning (the sample 8am booking on a 9am day). | — |
 | 7.7 | **Preview as traveller** | Tap | Sets a trip to Karachi and opens Search → Dining so the owner sees their live card. | — |
+| 7.8 | **Guest Reviews** card | Tap a star bar or trip type, **Reply** / **Edit reply** / **Remove reply** | Same summary as travellers see (average, star bars, aspect scores). Low ratings (1–2★) without a reply are flagged. Replies (2–400 characters) appear under the review as "Response from the owner". | FR8, owner story |
 
 ## 8. Restaurant Owner · Menu Management (`/restaurant/menu`)
 
@@ -127,23 +135,26 @@ State keys: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_
 | 9.3 | Profile icon | Tap | Hotel profile and **Preview as traveller** (sets a trip to Islamabad and opens Search → Stays). | — |
 | 9.4 | Real-Time Occupancy | View / *overview ›* | Bar and "75% (18 of 24 rooms)", free and closed counts, per-type bars. Updates whenever a room changes. *overview ›* opens Rooms. | Hotel story: real-time status |
 | 9.5 | Incoming Booking Alerts | ✓ / ✕ / **View** / *view all ›* | ✓ confirms (room becomes Booked if the stay starts today), ✕ declines (a held room is released), View shows guest, phone, room, dates, nights, total at the current rates. Handled bookings can't be decided twice. | Hotel story: confirm quickly |
-| 9.6 | Daily Rates Controls · **Date ▾** | Pick one of the next 14 days | Loads the saved rates for that date. | FR7 |
+| 9.6 | Daily Rates Controls · **Date** picker | Pick any day from today up to 6 months ahead | Loads the saved rates for that date. Dates outside the window are refused. | FR7 |
 | 9.7 | −500 / rate / +500 per room type | Tap or type | Draft changes are highlighted until applied. | — |
 | 9.8 | **Apply Rates** | Tap | Validated (PKR 1,000–500,000; Standard < Deluxe < Suite). Saves a per-date override (marked *custom*). Travellers see the new Standard rate for that start date. | Hotel story: avoid overbooking / pricing |
 | 9.9 | **Reset** | Tap | Removes that date's overrides; base rates return. | — |
 | 9.10 | Room Status cards | ON/OFF switch on a free room | ON = open for sale, OFF = closed (not sold to travellers). Booked rooms show 🔒 and can't be closed. | Hotel story: avoid overbooking |
 | 9.11 | Room card › | Tap | Room sheet: status, next booking; actions depend on status (Walk-in, Check out guest, Close for maintenance, Mark available). | — |
 | 9.12 | Rooms tab | Filter chips + type | All 24 rooms filtered by Available / Occupied / Closed and room type. | — |
-| 9.13 | Calendar tab | Tap a day | Next 14 days with arrivals, confirmed guests in house and the rates per type (custom rates highlighted); tapping a day opens Daily Rates for it. | FR7 |
+| 9.13 | Calendar tab | ◀ ▶ month, tap a day | One month at a time, from this month up to 6 months ahead. Each day shows arrivals, confirmed guests in house and the rates per type (custom rates highlighted); tapping a day opens Daily Rates for it. | FR7 |
+| 9.14 | **Guest Reviews** card (Dashboard) | Filter, **Reply** | Same as 7.8 for Margalla View Hotel. | FR8, owner story |
 
 ## 10. Links between the Traveller and Owner sides
 
 | # | Traveller does | Owner sees |
 |---|----------------|-----------|
 | 10.1 | Search → Dining in Karachi | Ali's Kitchen card shows today's hours (from `operating_hours`), live Biryani price (with any offer), *Promoted* dishes, offers and sold-out dishes. |
-| 10.2 | **Book table** on Ali's Kitchen | Must be inside that day's opening hours. Creates a *Pending* booking in Current Bookings and re-opens the live alert in Menu Mgmt. |
+| 10.2 | **Book table** on Ali's Kitchen | Any day up to 6 months ahead, inside that day's opening hours. Creates a *Pending* booking in Current Bookings and re-opens the live alert in Menu Mgmt. |
 | 10.3 | Search → Stays in Islamabad | Margalla View Hotel shows *Live rate* (Daily Rates for the trip's start date) and Standard rooms left for the trip dates (*Sold out* disables Pre-book). |
-| 10.4 | **Pre-book** Margalla View Hotel | A free Standard room is assigned; a *Pending* alert appears in Incoming Booking Alerts (room *Held* if the stay starts today) and the bell count goes up. |
+| 10.4 | **Pre-book** Margalla View Hotel | For the Islamabad stop's dates (up to 6 months ahead). A free Standard room is assigned; a *Pending* alert appears in Incoming Booking Alerts (room *Held* if the stay starts today) and the bell count goes up. |
+| 10.5 | **Write a review** on Ali's Kitchen or Margalla View Hotel | The review appears in Guest Reviews straight away. The owner's reply shows under the review for every traveller. |
+| 10.6 | Filter or sort stays / dining by rating | Uses the live rating, which includes reviews written in this session. |
 
 ## 11. Trending Destinations recommender (Mega + Minimalist)
 
@@ -167,39 +178,76 @@ Weights: **cold start** (no history) 0.50 / 0.50 / 0; **with history** 0.35 / 0.
 | 11.5 | **+** quick-add / card tap / search / pre-book | Tap | Logged as add / view / search / booking for both Trend (everyone) and UserSim (you). The first + switches from cold start to personalised. | — |
 | 11.6 | "Why this order?" panel (beside the phone) | View | Rank, T, C, U and final score for every card, and whether you are in cold start. | — |
 
+## 12. Trip plan · multiple destinations (Trip plan sheet)
+
+A trip has a start city (From), up to **4 destinations** in order (To is the first), and nights per stop (1–14). Stop dates follow each other from the start date, the return date is the end of the last stop, and the trip returns to From. Every change calls `/api/plan`, syncs the itinerary (5.11) and reloads with the sheet still open.
+
+| # | Control | User action | System response / state change | Req. |
+|---|---------|-------------|--------------------------------|------|
+| 12.1 | Open the sheet | *Add stop* / *Edit trip plan* on the home form, *Add stop* / *Edit plan* or the From city on the Search route strip | Sheet lists Start, each stop with its dates, and *Back home* with the return date. | FR1 |
+| 12.2 | **Start from** dropdown | Pick a city | `from_city` changes straight away. The first leg and the trip home use the new city; fares and the summary follow. Cities already on the plan are not offered (and are refused by the server). | FR1 |
+| 12.3 | **Add a stop** (city + nights) | Choose a city, nights, *Add* | Appended after the last stop; the return date moves later. Refused if it is the start city, already on the plan, or the plan already has 4 destinations. | FR1, FR7 |
+| 12.4 | Nights − / + per stop | Tap | 1–14 nights. Later stops shift and the return date follows. | FR7 |
+| 12.5 | ↑ / ↓ per stop | Tap | Reorders stops; dates and travel legs are rebuilt in the new order. | FR1 |
+| 12.6 | ✕ per stop | Tap | Removes the stop (at least one destination stays). Its itinerary block is kept if you added anything to it. | FR1 |
+| 12.7 | Trip dates on the home form | Change the return date | The last stop absorbs the change (it must keep at least one night). Changing the start date moves every stop. | FR7 |
+| 12.8 | *Search this trip* / *Open itinerary* | Tap | Opens Results at the current stop, or the itinerary. | — |
+
+## 13. Reviews for stays and restaurants (Reviews sheet)
+
+Every stay and restaurant has a rating, a star breakdown, aspect scores (stays: Cleanliness, Location, Value, Staff; restaurants: Food, Service, Value, Ambience) and written reviews. Seed reviews are mock data; reviews written in the session count towards the live rating.
+
+| # | Control | User action | System response / state change | Req. |
+|---|---------|-------------|--------------------------------|------|
+| 13.1 | Summary | View | Average, review count, % per star and aspect bars. | FR8 |
+| 13.2 | Star bar | Tap | Shows only that star rating; tap again to clear. | FR8 |
+| 13.3 | Sort + trip type chips (All, Family, Couple, Solo, Friends, Business) | Change | Most recent / highest rated / lowest rated / most helpful; trip chips show that group's average. The sheet re-loads in place. | FR8 |
+| 13.4 | **Write a review** | Pick stars, who you travelled with (defaults from your party), text, *Post review* | Needs sign-in and a connection. Validated: 1–5 stars, 10–500 characters, one review per place. Saved as `user_reviews`; the card rating, the min-rating filter and Match % update. Your review is marked *You* and can be deleted. | FR8 |
+| 13.5 | **👍 Helpful** | Tap | Toggles your vote (`helpful_votes`); not allowed on your own review. | FR8 |
+| 13.6 | Owner reply | View | "Response from the owner" with its date under the review (see 7.8, 9.14). | FR8 |
+| 13.7 | *Show all reviews* | Tap | Loads the rest of the list. | — |
+
 ---
 
 ## Flow diagrams
 
 ### Customer navigation flow
-How a traveller moves between the two home layouts, search results, the itinerary and the utility panel.
+How a traveller moves between the two home layouts, the trip plan, search results, reviews, the itinerary and the utility panel.
 
 ```mermaid
 flowchart TD
     Start([Open app]) --> Home{Home layout}
     Home -->|View 1| Mega["Customer Mega View"]
     Home -->|View 2, default| Min["Customer Minimalist View<br/>smart defaults"]
-    Mega --> Inputs["Trip inputs<br/>Dates · From · To · People"]
+    Mega --> Inputs["Trip inputs<br/>Dates · From · To · People · Budget"]
     Min --> Inputs
     Inputs -->|Q icon| Picker["City picker sheet"]
     Inputs -->|Pin icon| Map["Google Maps preview"]
     Picker -->|choose city| Inputs
     Map -->|use my location| Inputs
+    Inputs -->|Add stop / Edit trip plan| Plan["Trip plan sheet<br/>start city · stops · nights · reorder"]
+    Plan -->|any change| Sync["Itinerary syncs<br/>block per stop + travel per leg"]
     Mega -->|tap landmark card| Fill["Auto-fill To<br/>keep Dates + People"]
     Min -->|tap landmark card| Fill
     Min -->|tap + on card| Quick["Quick-add block<br/>icon becomes ✓, badge +1"]
     Fill --> Search["Search CTA flashes"]
     Inputs --> Search
-    Search --> Results["Search Results"]
-    Results --> Fares["Fares, two-way PKR<br/>FR2"]
-    Results --> Stays["Stays + filters<br/>FR3 / FR4"]
-    Results --> Dining["Dining<br/>FR10"]
+    Plan -->|Search this trip| Results
+    Search --> Results["Search Results<br/>stop switcher strip"]
+    Results -->|tap a stop| Results
+    Results -->|Add stop / Edit plan / tap From| Plan
+    Results --> Fares["Fares<br/>two-way, or one-way per leg on a trip plan<br/>FR2"]
+    Results --> Stays["Stays: Recommended for you + Match %<br/>filters incl. distance to any spot<br/>FR3 / FR4"]
+    Results --> Dining["Dining + sort<br/>FR10"]
     Results --> Sights["Sights + reviews<br/>FR8"]
+    Stays -->|N reviews| Reviews["Reviews sheet<br/>filter · helpful · write"]
+    Dining -->|N reviews| Reviews
     Fares -->|Add| Itin["Itinerary View"]
-    Stays -->|Save / Pre-book| Itin
+    Stays -->|Save / Pre-book within 6 months| Itin
     Dining -->|Add| Itin
     Sights -->|Add| Itin
     Quick --> Itin
+    Sync --> Itin
     Mega -->|utility column| Util["Profile · Change Password · Share · Calendar 12 · Invite"]
     Min -->|profile icon sidebar| Util
     Itin -->|12 / Share| Util
@@ -214,6 +262,7 @@ sequenceDiagram
     participant UI as Browser (Jinja + JS)
     participant F as Flask app.py
     participant S as state.py
+    participant SS as stay_service.py
     participant SV as services.py
     U->>UI: Tap the Lahore landmark card
     UI->>F: POST /api/destination/select
@@ -222,16 +271,51 @@ sequenceDiagram
     UI-->>U: To filled, Search flashes, toast "See results"
     U->>UI: Tap Search
     UI->>F: GET /results
-    F->>SV: estimate_fares, filter_stays, filter_dining, sights_for
-    F-->>UI: Results page with four tabs
-    U->>UI: Stays tab, sort by nearest tourist spot
-    UI->>F: GET /results?tab=stays&sort=nearest
-    F-->>UI: Re-sorted stays
+    F->>S: current_stop() gives city, dates and nights
+    F->>SV: fare legs, dining, sights for that stop
+    F->>SS: search() scores every stay (Match %), top 3 picks
+    F-->>UI: Results page with stop strip and four tabs
+    U->>UI: Stays tab, near Badshahi Mosque, within 3 km
+    UI->>F: GET /results?tab=stays&spot=lhr-badshahi&max_km=3
+    F->>SS: distances to that spot, filter, re-score
+    F-->>UI: Filtered stays, distances to the chosen spot
     U->>UI: Tap Pre-book
     UI->>F: POST /api/itinerary/add (type stay, prebook)
-    F->>S: add_stay creates or updates the Lahore block
+    F->>SV: booking_window_error(stop dates), max 6 months ahead
+    F->>S: add_stay puts the stay in the Lahore block
     F-->>UI: message, count
     UI-->>U: Button shows ✓ Pre-booked, badge +1
+```
+
+### Trip plan and itinerary sync
+Building a multi-destination trip (Karachi → Islamabad → Gilgit → Karachi) and how the itinerary follows every change.
+
+```mermaid
+sequenceDiagram
+    actor U as Traveller
+    participant UI as Browser (plan.js)
+    participant F as Flask app.py
+    participant S as state.py
+    U->>UI: From Karachi, To Islamabad, 3 nights
+    U->>UI: Add stop, Gilgit, 2 nights
+    UI->>F: POST /api/plan (add gilgit)
+    F->>S: plan_add_stop checks start city, duplicates, max 4
+    S->>S: plan() chains stop dates, end date = last stop end
+    S->>S: sync_plan_blocks: Islamabad and Gilgit blocks, legs Khi-ISB, ISB-Glt, Glt-Khi
+    F-->>UI: plan, summary "Karachi → Islamabad → Gilgit → Karachi"
+    UI-->>U: Page reloads, sheet stays open
+    U->>UI: Search, tap the Gilgit stop
+    UI->>F: GET /results?stop=1
+    F-->>UI: One-way Islamabad → Gilgit and Gilgit → Karachi fares, Gilgit stays for the Gilgit dates only
+    U->>UI: Add a flight for Islamabad → Gilgit
+    UI->>F: POST /api/itinerary/add (fare, leg islamabad>gilgit)
+    F->>S: set_leg_fare fills that travel block
+    U->>UI: Islamabad +1 night
+    UI->>F: POST /api/plan (nights)
+    F->>S: later stops move, blocks and check-in/out dates follow
+    U->>UI: Start from Lahore instead
+    UI->>F: POST /api/plan (from lahore)
+    F->>S: plan_set_from (not a stop), legs rebuilt Lhr-ISB ... Glt-Lhr
 ```
 
 ### Minimalist view UI states
@@ -260,10 +344,11 @@ stateDiagram-v2
 ```
 
 ### Itinerary interactions
-Leg filtering, the bottom calendar grid, edit mode and collaboration actions.
+Leg filtering, the bottom calendar grid, edit mode, trip plan sync and collaboration actions.
 
 ```mermaid
 flowchart TD
+    Plan["Trip plan change<br/>add, remove, reorder, nights, dates"] -->|sync| View
     View["Itinerary View"] -->|tap leg pill| Filter["Dim other legs<br/>scroll to first block"]
     Filter -->|tap again or All| View
     View -->|tap date cell| Covered{"Block covers<br/>this date?"}
@@ -286,13 +371,64 @@ Which actions stay available when the traveller is a guest or has no connection.
 ```mermaid
 flowchart TD
     Action["User taps an action"] --> Kind{"Action type"}
-    Kind -->|Browse, search, add to itinerary| Online{"Offline?"}
-    Kind -->|Share, Invite, Calendar, Password| Guest{"Guest?"}
-    Guest -->|yes| SignIn["Toast: sign in to use this<br/>open Profile"]
+    Kind -->|Browse, search, read reviews,<br/>add to itinerary, trip plan| Online{"Offline?"}
+    Kind -->|Share, Invite, Calendar,<br/>Password, write a review| Guest{"Guest?"}
+    Guest -->|yes| SignIn["Toast or button: sign in to use this<br/>open Profile"]
     Guest -->|no| Online
     Online -->|no| Do["Perform action, update state, toast"]
     Online -->|yes, needs network| Block["Toast: you are offline<br/>saved itinerary still available"]
     Online -->|yes, itinerary view| Cached["Show cached blocks"]
+```
+
+### Stay recommendations (Match score)
+How FR3 picks and FR4 filters work together on the Stays tab.
+
+```mermaid
+flowchart TD
+    Trip["Stop being searched<br/>city · dates · nights · party"] --> Ctx["Context<br/>party type, typical price,<br/>target spots"]
+    Spot{"Near tourist spot<br/>chosen?"} -->|yes| Target["That spot"]
+    Spot -->|no, sights on plan| Planned["Sights on your itinerary"]
+    Spot -->|no| Nearest["Each stay's nearest spot"]
+    Target --> Ctx
+    Planned --> Ctx
+    Nearest --> Ctx
+    Live["Live data<br/>partner rate + rooms left,<br/>ratings incl. new reviews"] --> Score
+    Ctx --> Score["Match % = 30% rating + 25% distance<br/>+ 20% value + 15% party fit<br/>+ 10% travellers like you"]
+    Score --> Caveats["Caveats<br/>camping with under-10s, far away,<br/>sold out halves the score"]
+    Caveats --> Filters["FR4 filters<br/>max price · min rating · type · within km"]
+    Filters --> Picks["Recommended for you<br/>top 3, Best match tag"]
+    Filters --> List["Sorted list<br/>match · price · nearest · rating · reviews"]
+    List -->|why?| Breakdown["Score breakdown per factor"]
+```
+
+### Reviews for stays and restaurants
+Traveller reads and writes reviews, the owner replies, and the rating feeds back into search.
+
+```mermaid
+sequenceDiagram
+    actor T as Traveller
+    participant UI as Browser (reviews.js)
+    participant F as Flask app.py
+    participant R as reviews.py
+    actor H as Hotel or restaurant owner
+    T->>UI: Tap "N reviews" on a stay or restaurant
+    UI->>F: GET /reviews/stay/isb-margalla
+    F->>R: summary (bars, aspects) + review list
+    F-->>UI: Reviews sheet
+    T->>UI: Tap 3★ bar or Family chip, change sort
+    UI->>F: GET /reviews/...?stars=3&trip=Family
+    F-->>UI: Filtered list, same sheet
+    T->>UI: Write a review, 4★, Family, text
+    UI->>F: POST /api/reviews (signed in, online)
+    F->>R: add_review validates, one per place
+    F-->>UI: new rating and count, page reloads, sheet reopens
+    Note over F,R: Card stars, min-rating filter and Match % now include it
+    H->>F: GET /hotel or /restaurant
+    F-->>H: Guest Reviews card, low ratings without reply flagged
+    H->>F: POST /api/reviews/reply
+    F->>R: set_reply (own listing only)
+    T->>UI: Open the reviews again
+    UI-->>T: "Response from the owner" under the review
 ```
 
 ### Restaurant owner flow
@@ -308,6 +444,7 @@ flowchart TD
     Menu -->|Promote| Promote
     Dash -->|Confirm all bookings| Confirmed["Pending → Confirmed"]
     Dash -->|Manage Reservations| Bookings["Current Bookings<br/>confirm or decline one"]
+    Dash -->|Guest Reviews| Reviews["Filter by stars or trip type<br/>Reply · Edit reply"]
     Menu -->|type in a price cell| Inline["Inline save + green flash"]
     Menu -->|row pencil| ItemPrice["Change price of one dish"]
     Menu -->|tick rows + Change Price| Bulk["Change by % or PKR"]
@@ -317,10 +454,11 @@ flowchart TD
     Offer --> Traveller
     Inline --> Traveller
     Summary --> Traveller
+    Reviews -->|reply| Traveller
 ```
 
 ### Traveller booking reaches the owners
-Sequence for a traveller booking a table at Ali's Kitchen and pre-booking Margalla View Hotel.
+Sequence for a traveller booking a table at Ali's Kitchen and pre-booking Margalla View Hotel. Both accept dates up to 6 months ahead.
 
 ```mermaid
 sequenceDiagram
@@ -332,19 +470,20 @@ sequenceDiagram
     actor H as Hotel owner
     T->>UI: Dining, Ali's Kitchen, Book table 4 people at 3:30pm
     UI->>F: POST /api/restaurant/book
-    F->>S: check opening hours, add_booking (Pending)
+    F->>S: date within 6 months, opening hours, add_booking (Pending)
     F-->>UI: Table requested
     R->>F: GET /restaurant/menu
     F-->>R: Live alert "Guest booked a table of 4"
     R->>F: POST /api/restaurant/bookings/confirm-all
     T->>UI: Stays, Margalla View Hotel, Pre-book
     UI->>F: POST /api/itinerary/add (stay, prebook)
-    F->>S: add_hotel_booking assigns a free Standard room
+    F->>S: stop dates within 6 months, add_hotel_booking assigns a free Standard room
     F-->>UI: Pre-booked, Rm 108
     H->>F: GET /hotel
     F-->>H: Bell count +1, new Incoming Booking Alert
     H->>F: POST /api/hotel/bookings/decide (accept)
     F->>S: Confirmed, room Booked (online)
+    H->>F: Daily Rates for any date up to 6 months, Calendar month by month
 ```
 
 ### Hotel room states
