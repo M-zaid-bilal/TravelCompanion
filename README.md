@@ -304,7 +304,9 @@ flowchart LR
 - **Low coupling between roles:** the owner sides and the traveller side never call each other; they meet only through the shared `World` (one restaurant, one hotel, reviews).
 - **One source of truth for docs:** `/flows` renders the Mermaid diagrams straight from `INTERACTIONS.md`.
 
-<p align="center"><img src="docs/screenshots/flow_navigation.png" width="720" alt="Customer navigation flow diagram rendered at /flows"></p>
+<p align="center"><img src="docs/screenshots/flow_navigation.png" width="900" alt="App overview diagram rendered at /flows: account, home, tick or untick, search results, itinerary, cancellation and the owner dashboards"></p>
+
+`/flows` starts with this **App overview** and then has one smaller diagram per area (home and trip inputs, ticking and unticking, search results, itinerary, sign-in and access, cancelling a booking, booking statuses, the trip budget and more).
 
 ### Project structure
 

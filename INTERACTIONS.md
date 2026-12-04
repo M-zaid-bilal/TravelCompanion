@@ -248,52 +248,93 @@ Every stay and restaurant has a rating, a star breakdown, aspect scores (stays: 
 
 ## Flow diagrams
 
-### Customer navigation flow
+### App overview
 
-How a traveller moves between the two home layouts, the trip plan, search results, reviews, the itinerary and the utility panel.
+The top level: the main areas and how they connect. Each box names the diagram below that shows it in detail.
+
+```mermaid
+flowchart LR
+    Open([Open the app]) --> Account["Account<br/>guest · sign in · Google<br/><i>Sign-in and access</i>"]
+    Account --> Home["Home: Mega or Minimalist<br/>trip inputs · trip budget · Trending cards<br/><i>Home and trip inputs</i>"]
+    Home -->|+ / ✓ on a card| Tick["Tick or untick a destination<br/><i>Ticking and unticking</i>"]
+    Home -->|Search| Results["Search results<br/>fares · stays · dining · sights<br/><i>Search results</i>"]
+    Results -->|Add · Save · Pre-book| Itin["Itinerary<br/>edit · budget card · payments<br/><i>Itinerary interactions</i>"]
+    Tick --> Itin
+    Itin -->|remove a booked stop| Cancel["Cancellation request<br/><i>Cancelling a booking</i>"]
+    Account --> Owners["Owner dashboards<br/>signed-in owner only<br/><i>Restaurant owner flow · Hotel room states</i>"]
+    Results -. table · pre-book .-> Owners
+    Cancel -.-> Owners
+    Owners -. confirm · decline · fee .-> Itin
+```
+
+### Home and trip inputs
+
+Choosing where and when on either home layout, the trip plan, and starting a search.
 
 ```mermaid
 flowchart TD
-    Start([Open app]) --> Home{Home layout}
-    Home -->|View 1| Mega["Customer Mega View"]
-    Home -->|View 2, default| Min["Customer Minimalist View<br/>smart defaults"]
-    Mega --> Inputs["Trip inputs<br/>Dates · From · To · People · Budget"]
+    Home{"Home layout"} -->|View 1| Mega["Mega View<br/>every card + utility column"]
+    Home -->|View 2, default| Min["Minimalist View<br/>top 3 + More"]
+    Mega --> Inputs["Trip inputs<br/>Dates · From · To · People · Trip budget"]
     Min --> Inputs
     Inputs -->|Q icon| Picker["City picker sheet"]
-    Inputs -->|Pin icon| Map["Google Maps preview"]
-    Picker -->|choose city| Inputs
-    Map -->|use my location| Inputs
-    Inputs -->|Add stop / Edit trip plan| Plan["Trip plan sheet<br/>start city · stops · nights · reorder"]
-    Plan -->|any change| Sync["Itinerary syncs<br/>block per stop + travel per leg"]
-    Mega -->|tap landmark card| Fill["Auto-fill To<br/>keep Dates + People"]
-    Min -->|tap landmark card| Fill
-    Min -->|tap + on card| Quick["Quick-add block<br/>icon becomes ✓, badge +1"]
-    Fill --> Search["Search CTA flashes"]
-    Inputs --> Search
+    Inputs -->|pin icon| Map["Google Maps preview"]
+    Picker --> Inputs
+    Map --> Inputs
+    Inputs -->|Add stop| Plan["Trip plan sheet<br/>start city · stops · nights · reorder"]
+    Plan -->|any change| Sync["Itinerary syncs<br/>block per stop, travel per leg"]
+    Mega -->|tap a landmark card| Fill["Fill To<br/>keep dates and people"]
+    Min -->|tap a landmark card| Fill
+    Fill --> CTA["Search button flashes"]
+    Inputs --> CTA
+    CTA --> Results(["Search results"])
     Plan -->|Search this trip| Results
-    Search --> Results["Search Results<br/>stop switcher strip"]
-    Results -->|tap a stop| Results
-    Results -->|Add stop / Edit plan / tap From| Plan
-    Results --> Fares["Fares<br/>two-way, or one-way per leg on a trip plan<br/>FR2"]
-    Results --> Stays["Stays: Recommended for you + Match %<br/>filters incl. distance to any spot<br/>FR3 / FR4"]
-    Results --> Dining["Dining + sort<br/>FR10"]
-    Results --> Sights["Sights + reviews<br/>FR8"]
-    Stays -->|N reviews| Reviews["Reviews sheet<br/>filter · helpful · write"]
+```
+
+### Ticking and unticking a destination
+
+The + / ✓ on a Trending card (both home views). Unticking always asks first.
+
+```mermaid
+flowchart TD
+    Card["Trending card"] -->|tap +| Added["Destination added<br/>✓ shows, badge +1"]
+    Added -->|tap ✓| Sheet["Remove destination? sheet<br/>lists bookings and plans there"]
+    Sheet -->|Keep city| Added
+    Sheet -->|Edit booking instead| Edit(["Itinerary in Edit mode, at that stop"])
+    Sheet -->|Remove| Live{"Live hotel or<br/>restaurant booking?"}
+    Live -->|no| Gone["Destination and its plans removed<br/>+ shows again"]
+    Live -->|yes| Req["Plans removed, booking kept as<br/>Cancellation requested"]
+    Req --> Owner(["Owner decides: see Cancelling a booking"])
+```
+
+### Search results
+
+The four tabs, the trip budget and what each Add / Save / Pre-book does.
+
+```mermaid
+flowchart TD
+    Results["Search results<br/>stop switcher strip"] --> BudgetLine["Budget line<br/>cheapest plan vs trip budget<br/>Within budget only"]
+    Results --> Fares["Fares<br/>two-way, or one-way per leg<br/>trip total if picked"]
+    Results --> Stays["Stays<br/>Recommended for you · Match %<br/>filters · trip total if picked"]
+    Results --> Dining["Dining<br/>meal cost vs food money left"]
+    Results --> Sights["Sights + reviews"]
+    BudgetLine -->|filter on| Fit["Only options within budget<br/>N hidden · show all"]
+    Stays -->|N reviews| Reviews["Reviews sheet"]
     Dining -->|N reviews| Reviews
-    Fares -->|Add| Itin["Itinerary View"]
-    Stays -->|Save / Pre-book within 6 months| Itin
+    Dining -->|Ali's Kitchen| Table["Book table<br/>goes to the restaurant owner"]
+    Stays --> Booked{"Stop already has<br/>a live hotel booking?"}
+    Booked -->|no| Itin(["Itinerary"])
+    Booked -->|yes| Replace["Replace your booking? sheet<br/>Replace & request cancellation · Keep"]
+    Replace -->|Replace| Itin
+    Fares -->|Add| Itin
     Dining -->|Add| Itin
     Sights -->|Add| Itin
-    Quick --> Itin
-    Sync --> Itin
-    Mega -->|utility column| Util["Profile · Change Password · Share · Calendar 12 · Invite"]
-    Min -->|profile icon sidebar| Util
-    Itin -->|12 / Share| Util
+    Table --> Itin
 ```
 
 ### Search to itinerary sequence
 
-Request/response path for picking a landmark, searching, filtering stays and pre-booking.
+Request/response path for picking a landmark, searching with a trip budget, filtering stays and pre-booking.
 
 ```mermaid
 sequenceDiagram
@@ -303,6 +344,7 @@ sequenceDiagram
     participant S as state.py
     participant SS as stay_service.py
     participant SV as services.py
+    participant B as budget.py
     U->>UI: Tap the Lahore landmark card
     UI->>F: POST /api/destination/select
     F->>S: to_city = lahore, dates and people unchanged
@@ -313,13 +355,25 @@ sequenceDiagram
     F->>S: current_stop() gives city, dates and nights
     F->>SV: fare legs, dining, sights for that stop
     F->>SS: search() scores every stay (Match %), top 3 picks
-    F-->>UI: Results page with stop strip and four tabs
+    F->>B: estimate(), fare_fit / stay_fit / meal_fit for every option
+    F-->>UI: Results page with stop strip, budget line and four tabs
+    U->>UI: Tap Within budget only
+    UI->>F: GET /results?tab=stays&fit=1
+    F-->>UI: Only options that fit, "N over budget hidden"
     U->>UI: Stays tab, near Badshahi Mosque, within 3 km
     UI->>F: GET /results?tab=stays&spot=lhr-badshahi&max_km=3
     F->>SS: distances to that spot, filter, re-score
     F-->>UI: Filtered stays, distances to the chosen spot
     U->>UI: Tap Pre-book
     UI->>F: POST /api/itinerary/add (type stay, prebook)
+    F->>S: stay_conflict: does this stop already have a live hotel booking?
+    alt stop already has a live booking
+        F-->>UI: needs_confirm, replace (current booking)
+        UI-->>U: Replace your booking? sheet
+        U->>UI: Replace & request cancellation
+        UI->>F: POST /api/itinerary/add (replace)
+        F->>S: replace_live_stay: old booking becomes Cancel requested
+    end
     F->>SV: booking_window_error(stop dates), max 6 months ahead
     F->>S: add_stay puts the stay in the Lahore block
     F-->>UI: message, count
@@ -386,7 +440,7 @@ stateDiagram-v2
 
 ### Itinerary interactions
 
-Leg filtering, the bottom calendar grid, edit mode, trip plan sync and collaboration actions.
+Leg filtering, the bottom calendar grid, edit mode (with cancellation requests), trip plan sync, the budget card, payments and collaboration actions.
 
 ```mermaid
 flowchart TD
@@ -400,8 +454,16 @@ flowchart TD
     Sheet -->|Add| Save["POST /api/itinerary/day-item"]
     Save --> View
     View -->|Edit| Edit["Edit mode"]
-    Edit -->|remove event, stop, dining or block<br/>save notes| Edit
+    Edit -->|remove event, stop or dining<br/>save notes| Edit
+    Edit -->|trash on a block| Trash["Remove sheet<br/>Remove & request cancellation · Keep"]
+    Trash -->|Remove| Cancel["Live bookings: Cancellation requested<br/>everything else removed"]
+    Trash -->|Keep| Edit
+    Cancel --> View
+    Edit -->|✕ on a booked table| Cancel
     Edit -->|Done| View
+    View -->|budget card| Budget["Planned total vs trip budget<br/>your choice · cheapest option · estimate"]
+    View -->|Payments · Pay| Pay["Mock payment sheet<br/>card · JazzCash · Easypaisa"]
+    Pay --> Paid["Paid, receipt RC-…<br/>non-refundable"]
     View -->|12| Cal["Consent, sync<br/>Google Calendar links + .ics"]
     View -->|Share| Share["Read-only link<br/>WhatsApp · Email · Preview"]
     View -->|Offline badge| Cache["Toggle cached block<br/>NFR4"]
@@ -409,23 +471,28 @@ flowchart TD
 
 ### Guest and offline gating
 
-Which actions stay available when the traveller is a guest or has no connection.
+Which actions stay available when the visitor is a guest, a traveller or an owner, or has no connection.
 
 ```mermaid
 flowchart TD
     Action["User taps an action"] --> Kind{"Action type"}
     Kind -->|Browse, search, read reviews,<br/>add to itinerary, trip plan| Online{"Offline?"}
-    Kind -->|Share, Invite, Calendar,<br/>Password, write a review| Guest{"Guest?"}
-    Guest -->|yes| SignIn["Toast or button: sign in to use this<br/>open Profile"]
-    Guest -->|no| Online
+    Kind -->|Share, Invite, Calendar, Profile,<br/>Password, write a review| Guest{"Signed in?"}
+    Guest -->|no| SignIn["Profile sheet: Sign in · Create account<br/>trip moves into the account"]
+    Guest -->|yes| Online
+    Kind -->|Owner dashboard or owner action| Owner{"That owner<br/>signed in?"}
+    Owner -->|guest| Login["Sign-in page<br/>says whose account is needed"]
+    Owner -->|traveller or other owner| Refused["Not allowed (403)"]
+    Owner -->|yes| Online
+    Kind -->|Pay a fee, remove a booked destination| Online
     Online -->|no| Do["Perform action, update state, toast"]
-    Online -->|yes, needs network| Block["Toast: you are offline<br/>saved itinerary still available"]
+    Online -->|yes, needs network| Block["Toast: you are offline<br/>saved itinerary still available<br/>no cancellation requests or payments"]
     Online -->|yes, itinerary view| Cached["Show cached blocks"]
 ```
 
 ### Stay recommendations (Match score)
 
-How FR3 picks and FR4 filters work together on the Stays tab.
+How FR3 picks, FR4 filters and the trip budget work together on the Stays tab.
 
 ```mermaid
 flowchart TD
@@ -440,14 +507,19 @@ flowchart TD
     Ctx --> Score["Match % = 30% rating + 25% distance<br/>+ 20% value + 15% party fit<br/>+ 10% travellers like you"]
     Score --> Caveats["Caveats<br/>camping with under-10s, far away,<br/>sold out halves the score"]
     Caveats --> Filters["FR4 filters<br/>max price · min rating · type · within km"]
-    Filters --> Picks["Recommended for you<br/>top 3, Best match tag"]
-    Filters --> List["Sorted list<br/>match · price · nearest · rating · reviews"]
+    Budget["Trip budget<br/>budget.py: trip total with each stay"] --> Fit{"Within budget?"}
+    Filters --> Fit
+    Fit --> Picks["Recommended for you<br/>fits first, then least over<br/>top 3, Best match tag"]
+    Fit -->|Within budget only| List["Sorted list<br/>match · price · nearest · rating · reviews<br/>each card: trip total vs budget"]
+    Fit --> List
+    Picks -->|children under 10| Camp["Camping never first<br/>No hotel fits? closest hotel named"]
+    List -->|children under 10| CampLast["Camping after every other stay,<br/>in every sort order"]
     List -->|why?| Breakdown["Score breakdown per factor"]
 ```
 
 ### Reviews for stays and restaurants
 
-Traveller reads and writes reviews, the owner replies, and the rating feeds back into search.
+Traveller reads and writes reviews (shared with everyone, only the author can delete), the owner replies when signed in, and the rating feeds back into search.
 
 ```mermaid
 sequenceDiagram
@@ -465,23 +537,24 @@ sequenceDiagram
     F-->>UI: Filtered list, same sheet
     T->>UI: Write a review, 4★, Family, text
     UI->>F: POST /api/reviews (signed in, online)
-    F->>R: add_review validates, one per place
+    F->>R: add_review validates, one per traveller per place, author = this account
     F-->>UI: new rating and count, page reloads, sheet reopens
     Note over F,R: Card stars, min-rating filter and Match % now include it
-    H->>F: GET /hotel or /restaurant
-    F-->>H: Guest Reviews card, low ratings without reply flagged
+    H->>F: Sign in as the owner, GET /hotel or /restaurant
+    F-->>H: Guest Reviews card (every traveller's reviews), low ratings without reply flagged
     H->>F: POST /api/reviews/reply
-    F->>R: set_reply (own listing only)
+    F->>R: set_reply (signed-in owner of this listing only)
     T->>UI: Open the reviews again
     UI-->>T: "Response from the owner" under the review
 ```
 
 ### Restaurant owner flow
 
-How Ali moves between the Clean Restaurant Dashboard, Menu Management and the sheets, and what reaches travellers.
+How Ali signs in and moves between the Clean Restaurant Dashboard, Menu Management and the sheets, and what reaches travellers.
 
 ```mermaid
 flowchart TD
+    SignIn["Sign in as Ali's Kitchen owner<br/>or prototype bar in demo mode"] --> Dash
     Dash["Clean Restaurant Dashboard<br/>Hi Ali"] -->|Edit| Hours["Hours editor<br/>day by day or range"]
     Menu["Menu Management<br/>expanded dialog"] -->|Edit| Hours
     Hours -->|Save| Summary["Grouped summary<br/>Mon–Wed: 10am – 5pm"]
@@ -490,6 +563,8 @@ flowchart TD
     Menu -->|Promote| Promote
     Dash -->|Confirm all bookings| Confirmed["Pending → Confirmed"]
     Dash -->|Manage Reservations| Bookings["Current Bookings<br/>confirm or decline one"]
+    Bookings -->|Cancel requested| CancelReq["Approve cancellation · Keep booking"]
+    CancelReq -->|either way| Traveller
     Dash -->|Guest Reviews| Reviews["Filter by stars or trip type<br/>Reply · Edit reply"]
     Menu -->|type in a price cell| Inline["Inline save + green flash"]
     Menu -->|row pencil| ItemPrice["Change price of one dish"]
@@ -501,11 +576,12 @@ flowchart TD
     Inline --> Traveller
     Summary --> Traveller
     Reviews -->|reply| Traveller
+    Bookings -->|confirm, decline, back to Pending| Traveller
 ```
 
 ### Traveller booking reaches the owners
 
-Sequence for a traveller booking a table at Ali's Kitchen and pre-booking Margalla View Hotel. Both accept dates up to 6 months ahead.
+Sequence for a traveller booking a table at Ali's Kitchen and pre-booking Margalla View Hotel, with each owner signed in on their own device. The restaurant and hotel are shared, so each answer reaches that traveller. Both accept dates up to 6 months ahead.
 
 ```mermaid
 sequenceDiagram
@@ -516,38 +592,48 @@ sequenceDiagram
     actor R as Restaurant owner
     actor H as Hotel owner
     T->>UI: Dining, Ali's Kitchen, Book table 4 people at 3:30pm
-    UI->>F: POST /api/restaurant/book
-    F->>S: date within 6 months, opening hours, add_booking (Pending)
+    UI->>F: POST /api/restaurant/book (open to travellers)
+    F->>S: date within 6 months, opening hours, add_booking (Pending, traveller = this account)
     F-->>UI: Table requested
-    R->>F: GET /restaurant/menu
+    R->>F: Sign in, GET /restaurant/menu
     F-->>R: Live alert "Guest booked a table of 4"
     R->>F: POST /api/restaurant/bookings/confirm-all
+    F->>S: traveller_for(booking): that traveller's itinerary says Confirmed by restaurant
     T->>UI: Stays, Margalla View Hotel, Pre-book
     UI->>F: POST /api/itinerary/add (stay, prebook)
     F->>S: stop dates within 6 months, add_hotel_booking assigns a free Standard room
-    F-->>UI: Pre-booked, Rm 108
-    H->>F: GET /hotel
+    F-->>UI: Request sent, Rm 108, Awaiting hotel
+    H->>F: Sign in, GET /hotel
     F-->>H: Bell count +1, new Incoming Booking Alert
     H->>F: POST /api/hotel/bookings/decide (accept)
-    F->>S: Confirmed, room Booked (online)
+    F->>S: Confirmed, room Booked (online), that traveller's stay says Confirmed by hotel + update banner
     H->>F: Daily Rates for any date up to 6 months, Calendar month by month
 ```
 
 ### Hotel room states
 
-How one room changes status from the Room Status cards, booking alerts and the room sheet.
+How one room changes status from the Room Status cards, booking alerts, cancellation requests and the room sheet.
 
 ```mermaid
 stateDiagram-v2
+    state "Cancel requested<br/>(still held)" as CancelRequested
+    state "Booked (walk-in)" as Booked
+    state "Booked (online)" as BookedOnline
     [*] --> Available
-    Available --> Closed: switch OFF / close for maintenance
-    Closed --> Available: switch ON / mark available
-    Available --> Held: traveller pre-books for today
-    Held --> BookedOnline: owner accepts alert
-    Held --> Available: owner declines alert
+    Available --> Closed: switch OFF
+    Closed --> Available: switch ON
     Available --> Booked: walk-in
-    Booked --> Available: check out guest
-    BookedOnline --> Available: check out guest
+    Booked --> Booked: paid at desk
+    Booked --> Available: check out
+    Available --> Held: pre-book for today
+    Held --> BookedOnline: owner accepts
+    Held --> Available: owner declines
+    BookedOnline --> Available: check out
+    Held --> CancelRequested: traveller removes
+    BookedOnline --> CancelRequested: traveller removes
+    CancelRequested --> Available: owner approves (any fee)
+    CancelRequested --> BookedOnline: owner keeps (was confirmed)
+    CancelRequested --> Held: owner keeps (was pending)
 ```
 
 ### Recommender pipeline
@@ -556,7 +642,7 @@ How a trip context and the event logs become the ranked Trending Destinations ca
 
 ```mermaid
 flowchart TD
-    Inputs["Trip inputs<br/>dates · From · adults · children · budget"] --> Ctx["ContextMatch<br/>season 40% · party 30%<br/>budget 15% · fare from From 15%"]
+    Inputs["Trip inputs<br/>dates · From · adults · children · trip budget"] --> Ctx["ContextMatch<br/>season 40% · party 30%<br/>budget 15%: fare alone above it = Above your budget<br/>fare from From 15%"]
     Events[("Platform event log<br/>view · search · add · booking")] --> Trend["Trend<br/>time-decayed activity, log1p, 0–1"]
     History["Your itinerary cities + your clicks"] --> Cold{"Any history?"}
     Cold -->|no: cold start| W1["Weights 0.50 · 0.50 · 0"]
@@ -570,4 +656,119 @@ flowchart TD
     Rank --> Cards["Cards re-ordered + reason pills<br/>Minimalist: top 3 + More"]
     Cards -->|tap, +, search, pre-book| Events
     Cards -->|tap, +| History
+```
+
+### Sign-in and access
+
+Who can do what: guests, travellers (email + password or Google) and the two owners, and how a guest's trip follows them into an account.
+
+```mermaid
+flowchart TD
+    Visit([Open the app]) --> Guest["Guest<br/>trip kept in this browser"]
+    Guest -->|Create account| SignUp["Name · email · mobile · password<br/>validated, password hashed with scrypt"]
+    Guest -->|Sign in| Check{"Email + password<br/>match the hash?"}
+    Guest -->|Continue with Google| Google["Google sign-in<br/>Authlib, OpenID Connect"]
+    Check -->|no| Wrong["Email or password is incorrect<br/>5 tries: 1-minute pause"]
+    Wrong --> Check
+    Google --> Verified{"Google email<br/>verified?"}
+    Verified -->|no| Refuse["Back to sign-in with a message"]
+    Verified -->|yes, same email exists| Link["Link Google to that account"]
+    Verified -->|yes, new| NewG["New traveller account"]
+    SignUp --> Move
+    Check -->|yes, traveller| Move{"Account has<br/>a saved trip?"}
+    Link --> Move
+    NewG --> Move
+    Move -->|no| Moved["Guest trip moves into the account"]
+    Move -->|yes| Loaded["Saved trip loads<br/>guest trip is not merged"]
+    Check -->|yes, owner| OwnerHome["Their dashboard<br/>/restaurant or /hotel"]
+    Moved --> Saved[("SQLite<br/>trip saved after every change")]
+    Loaded --> Saved
+    Saved -->|another browser or a restart| Loaded
+    OwnerHome --> Guard{"Owner page or action"}
+    Guard -->|that owner| Allowed["Allowed"]
+    Guard -->|guest| Login["Sign-in page: whose account is needed"]
+    Guard -->|traveller or other owner| Forbidden["Not allowed"]
+```
+
+### Cancelling a booking
+
+A traveller removes a destination with a confirmed hotel stay (untick the card, or the trash icon in Edit mode); the hotel owner, signed in elsewhere, decides; any fee is paid in the app.
+
+```mermaid
+sequenceDiagram
+    actor T as Traveller
+    participant UI as Browser
+    participant F as Flask
+    participant S as state.py
+    actor H as Hotel owner
+    T->>UI: Tap ✓ on the Islamabad card
+    UI->>F: POST /api/itinerary/quick-remove
+    F->>S: removal_preview: bookings to cancel, plans to remove
+    F-->>UI: needs_confirm, preview
+    UI-->>T: Remove Islamabad? Remove & request cancellation · Edit booking instead · Keep Islamabad
+    T->>UI: Remove & request cancellation
+    UI->>F: POST /api/itinerary/quick-remove (confirm)
+    F->>S: booking becomes Cancel requested, room stays held
+    F->>S: plans removed, the stay stays as Cancellation requested
+    F-->>UI: Islamabad removed, request sent to Margalla View Hotel
+    H->>F: GET /hotel (signed in)
+    F-->>H: Cancel requested at the top of the alerts, bell +1
+    alt owner keeps the booking
+        H->>F: POST /api/hotel/bookings/cancellation (approve false)
+        F->>S: back to Confirmed, the traveller sees Confirmed by hotel + banner
+    else owner approves
+        H->>F: POST /api/hotel/bookings/cancellation (approve, no charge / full / custom fee)
+        F->>S: Cancelled, room released, stay leaves the itinerary
+        F->>S: a fee becomes a Due payment in the traveller's account
+        T->>UI: Itinerary, Payments, Pay
+        UI->>F: POST /api/payments/pay (mock card / JazzCash / Easypaisa)
+        F->>S: Paid, receipt RC-…, booking marked fee paid
+        F-->>H: view all shows Fee PKR … · paid
+    end
+```
+
+### Booking statuses
+
+The life of a hotel booking or a traveller's table, from request to answer, cancellation and fee.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: traveller pre-books / books a table
+    Pending --> Confirmed: owner accepts
+    Pending --> Declined: owner declines
+    Confirmed --> Pending: restaurant sets it back to Pending
+    Pending --> CancelRequested: traveller removes it
+    Confirmed --> CancelRequested: traveller removes it
+    CancelRequested --> Pending: owner keeps it (was pending)
+    CancelRequested --> Confirmed: owner keeps it (was confirmed)
+    CancelRequested --> Cancelled: owner approves
+    Cancelled --> [*]
+    Declined --> [*]
+    state Cancelled {
+        [*] --> NoCharge
+        [*] --> FeeDue: hotel charges full or custom fee
+        FeeDue --> FeePaid: traveller pays (mock), no refunds
+    }
+```
+
+### Trip budget
+
+How the budget turns into the trip estimate and the within / over marks on every option (`budget.py`).
+
+```mermaid
+flowchart TD
+    Budget["Trip budget<br/>whole group: travel + stays + food"] --> Est
+    Plan["Trip plan<br/>From · stops · nights · party"] --> Est
+    Chosen["Chosen in the itinerary<br/>fares · stays"] --> Est["Estimate<br/>chosen, else cheapest fare per leg<br/>+ chosen, else cheapest stay per stop × nights × rooms<br/>+ 2 meals a day × PKR 900 a person, children half"]
+    Est --> Line["Search: budget line<br/>cheapest plan within / over"]
+    Est --> FareFit["Each fare: trip total if picked"]
+    Est --> StayFit["Each stay: trip total if picked"]
+    Est --> MealFit["Each restaurant: meal for the group<br/>vs food money left per meal"]
+    FareFit --> Filter{"Within budget only?"}
+    StayFit --> Filter
+    MealFit --> Filter
+    Filter -->|on| Hidden["Only options that fit<br/>N over budget hidden · show all"]
+    Filter -->|off| Marked["Every option, marked within / over"]
+    StayFit --> Picks["Recommended for you<br/>fits first, then least over"]
+    Est --> Card["Itinerary budget card<br/>planned total, bar, per-item lines"]
 ```

@@ -49,7 +49,11 @@ def test_unknown_review_listing_is_404(client, url):
 
 def test_flows_page_renders_the_mermaid_diagrams_from_interactions_md(api):
     html = api.page("/flows")
-    assert "Customer navigation flow" in html and "Hotel room states" in html
+    assert "App overview" in html and "Hotel room states" in html
+    for title in ("Home and trip inputs", "Ticking and unticking a destination", "Search results",
+                  "Sign-in and access", "Cancelling a booking", "Booking statuses", "Trip budget"):
+        assert f"{title}</h2>" in html                           # every diagram has its own card
+    assert html.count('<pre class="mermaid">') == 19
 
 
 def test_results_offline_shows_the_offline_empty_state(api, set_offline):
