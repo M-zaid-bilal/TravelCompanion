@@ -13,11 +13,49 @@
 
 {% if state.edit_mode %}<p class="edit-banner">{{ m.icon("edit", "inline") }} Edit mode: change notes, add or remove stops, events and blocks.</p>{% endif %}
 
+{# Hotel cancellation fees (mock payments). Pre-bookings are never charged; paid fees are not refunded. #}
+{% if payments %}
+<section class="payments{{ ' all-paid' if not state.payments_due() }}" aria-labelledby="ttlPayments">
+  <h2 id="ttlPayments">Payments</h2>
+  <ul class="pay-list">
+    {% for p in payments %}
+    <li class="pay-row {{ p.status|lower }}">
+      <span class="grow"><b>{{ p.payee }}</b> · {{ p.what }}<br>
+        <small class="muted">{% if p.status == 'Paid' %}Paid {{ p.paid_on|nice_date('%d %b') }} · {{ p.method }} · receipt {{ p.receipt }} · non-refundable{% else %}Due since {{ p.created|nice_date('%d %b') }}{% endif %}</small></span>
+      <b class="pay-amount">PKR {{ "{:,}".format(p.amount) }}</b>
+      {% if p.status == 'Due' %}
+      <button type="button" class="btn small primary" data-pay="{{ p.id }}" data-payee="{{ p.payee }}" data-what="{{ p.what }}" data-amount="{{ p.amount }}">Pay</button>
+      {% else %}<span class="status-chip confirmed">Paid</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% with st=state, readonly=False %}{% include "_itinerary_body.html" %}{% endwith %}
 <p class="muted small center" id="cacheNote"></p>
 {% endblock %}
 
 {% block extra_modals %}
+{# Mock payment: no external API, nothing is really charged #}
+<section class="sheet" id="modal-pay" role="dialog" aria-modal="true" aria-labelledby="ttlPay" hidden>
+  <header class="sheet-head"><h2 id="ttlPay">Pay cancellation fee</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <p id="payWhat"></p>
+  <p class="pay-big" id="payAmount"></p>
+  <form class="stack" data-pay-form>
+    <input type="hidden" name="payment_id">
+    <fieldset class="charge-choice">
+      <legend>Pay with</legend>
+      {% for key, label in pay_methods.items() %}
+      <label class="check"><input type="radio" name="method" value="{{ key }}" {{ 'checked' if loop.first }}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <p class="muted small">Prototype: this is a mock payment and no money moves. Cancellation fees are not refunded once paid.</p>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Pay now</button>
+  </form>
+</section>
+
 {# Day sheet opened from the bottom calendar grid #}
 <section class="sheet" id="modal-day" role="dialog" aria-modal="true" aria-labelledby="ttlDay" hidden>
   <header class="sheet-head"><h2 id="ttlDay">Day</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>

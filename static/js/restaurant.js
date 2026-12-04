@@ -300,6 +300,11 @@
       if (res.ok) reload(res.message);
       return;
     }
+    if ((el = t.closest("[data-booking-cancel]"))) {
+      const res = await api("/api/restaurant/bookings/cancellation", { id: el.dataset.bookingCancel, approve: el.dataset.approve === "1" });
+      if (res.ok) reload(res.message);
+      return;
+    }
     if ((el = t.closest("[data-booking-status]"))) {
       const res = await api("/api/restaurant/bookings/status", { id: el.dataset.id, status: el.dataset.bookingStatus });
       if (res.ok) reload(res.message);

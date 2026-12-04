@@ -15,6 +15,13 @@ OCCUPIED = {"booked", "booked_online", "held"}
 STATUS_TEXT = {"available": "Available", "booked": "Booked", "booked_online": "Booked (online)",
                "held": "Held · pending", "closed": "Closed"}
 MIN_RATE, MAX_RATE = 1000, 500000
+HOLDS_ROOM = ("Pending", "Confirmed", "Cancel requested")
+
+
+def is_confirmed(booking):
+    """Confirmed, including while a cancellation request on it is still unanswered."""
+    return booking["status"] == "Confirmed" or (booking["status"] == "Cancel requested"
+                                                 and booking.get("cancel_prev") == "Confirmed")
 
 
 def today():
@@ -77,8 +84,9 @@ def covers_today(booking):
 
 def free_rooms(state, type_id, start, end):
     """Rooms of a type with no clash for the stay. Rooms in use today only count if the stay starts later."""
+    # A booking waiting for the owner to approve its cancellation still holds its room.
     taken = {b["room"] for b in state.hotel_bookings
-             if b["status"] in ("Pending", "Confirmed") and overlaps(b, start, end)}
+             if b["status"] in HOLDS_ROOM and overlaps(b, start, end)}
     out = []
     for r in state.hotel_rooms:
         if r["type"] != type_id or r["status"] == "closed" or r["number"] in taken:

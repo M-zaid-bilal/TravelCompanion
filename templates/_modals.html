@@ -108,6 +108,29 @@
   </ul>
 </section>
 
+{# ---------------- Un-ticking a destination card that has plans / bookings in it ----------------
+   Filled by static/js/app.js (quickAdd) from /api/itinerary/quick-remove's preview.
+   Three choices: Remove (incl. cancellation requests), Edit booking (open the itinerary), Keep <city>. #}
+<section class="sheet" id="modal-remove-dest" role="dialog" aria-modal="true" aria-labelledby="ttlRemoveDest" hidden>
+  <header class="sheet-head"><h2 id="ttlRemoveDest">Remove destination?</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <p id="rdIntro"></p>
+  <div id="rdCancel" class="rd-group" hidden>
+    <h3>Bookings: the owner must approve cancelling</h3>
+    <ul id="rdCancelList"></ul>
+    <p class="muted small">These stay in your itinerary as <b>Cancellation requested</b> until the owner answers. If they keep the booking, it stays booked and you'll be told.</p>
+  </div>
+  <div id="rdRemove" class="rd-group" hidden>
+    <h3>Removed straight away</h3>
+    <ul id="rdRemoveList"></ul>
+  </div>
+  <p class="muted small" id="rdPlanStop" hidden>This city stays on your trip plan; only what's planned there is removed.</p>
+  <div class="rd-actions">
+    <button type="button" class="btn primary danger-fill" data-remove-dest-confirm>{{ m.icon("trash") }} <span id="rdConfirmLabel">Remove</span></button>
+    <button type="button" class="btn ghost" data-remove-dest-edit>{{ m.icon("edit") }} Edit booking instead</button>
+    <button type="button" class="btn ghost" data-close id="rdKeep">Keep destination</button>
+  </div>
+</section>
+
 {# ---------------- City picker (Q icon, FR1 pre-set list) ---------------- #}
 <section class="sheet tall" id="modal-city" role="dialog" aria-modal="true" aria-labelledby="ttlCity" hidden>
   <header class="sheet-head"><h2 id="ttlCity">Choose city</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>

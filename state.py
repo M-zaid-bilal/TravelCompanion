@@ -25,6 +25,8 @@ from mock_data import (CITIES, CURRENT_BOOKINGS, DEFAULT_PROFILE, HOTEL_BOOKINGS
 ISO = "%Y-%m-%d"
 MAX_DESTINATIONS = 4          # To + up to 3 more stops (the brief asks for 2-3 destinations)
 STOP_NIGHTS = (1, 14)
+CANCEL_REQUESTED = "Cancel requested"   # owner booking status while the traveller waits for the owner's OK
+LIVE_BOOKING = ("Pending", "Confirmed", CANCEL_REQUESTED)   # owner bookings that need the owner to cancel
 
 
 def parse_date(value):
@@ -186,6 +188,7 @@ class TripState:
     hotel_rate_date: str = field(default_factory=lambda: dt.date.today().isoformat())
 
     # ----- Owner -> traveller updates --------------------------------------
+    payments: list = field(default_factory=list)            # traveller's charges, newest first (mock, no real money)
     traveller_updates: list = field(default_factory=list)   # newest first: {id, text, tone, link, read}
 
     # ----- Reviews (stays + restaurants, see reviews.py) -------------------
@@ -429,8 +432,11 @@ class TripState:
         return hits[0] if hits else None
 
     def quick_added_ids(self):
-        return {b.get("source")[len("trending:"):] for b in self.blocks
-                if str(b.get("source", "")).startswith("trending:")}
+        """Trending cards whose + put them in the itinerary (shown as ✓)."""
+        return {t for b in self.blocks for t in b.get("trending", [])}
+
+    def trending_block(self, trending_id):
+        return next((b for b in self.blocks if trending_id in b.get("trending", [])), None)
 
     def item_count(self):
         return len(self.blocks)
@@ -461,18 +467,218 @@ class TripState:
         return block, True
 
     def quick_add(self, trending_id):
-        """'+' on a destination card: add that destination for the chosen dates."""
+        """'+' on a destination card: add that destination for the chosen dates.
+        The card is linked to the block by block["trending"] (the block's own
+        "source" is left alone, so trip-plan stops stay plan stops)."""
         dest = trending_by_id().get(trending_id)
         if not dest:
             return None, "Unknown destination"
         if trending_id in self.quick_added_ids():
             return None, f"{dest['label']} is already in your itinerary"
-        block, _ = self.ensure_city_block(dest["city"], source=f"trending:{trending_id}")
-        block["source"] = f"trending:{trending_id}"
-        block["notes"] = block["notes"] or f"Added from Trending ({dest['landmark']})."
+        block, created = self.ensure_city_block(dest["city"])
+        if block.pop("pending_removal", None):
+            block["notes"] = ""                # ticked again while a cancellation is still waiting
+        auto_note = f"Added from Trending ({dest['landmark']})."
+        # Remember what the + itself added, so un-ticking can tell it apart from later additions.
+        block.setdefault("quick_add", {})[trending_id] = {
+            "created": created, "added_sight": dest["landmark"] not in block["sights"],
+            "note": auto_note if not block["notes"] else None}
+        block.setdefault("trending", []).append(trending_id)
+        block["notes"] = block["notes"] or auto_note
         if dest["landmark"] not in block["sights"]:
             block["sights"].append(dest["landmark"])
         return block, None
+
+    # ----- un-ticking a card (remove destination) ---------------------------
+    def owner_booking_for(self, item):
+        """The hotel / restaurant booking behind an itinerary stay or event, if any."""
+        booking_id = item.get("booking_id") if item else None
+        if not booking_id:
+            return None, None
+        if booking_id.startswith("hb"):
+            return "hotel", self.find_hotel_booking(booking_id)
+        return "restaurant", self.find_booking(booking_id)
+
+    def _cancel_line(self, kind, booking):
+        """'Margalla View Hotel: stay in Rm 104, 05 Dec–07 Dec (confirmed)'"""
+        state_text = {"Pending": "waiting for their answer", "Confirmed": "confirmed",
+                      CANCEL_REQUESTED: "cancellation already requested"}[booking["status"]]
+        if kind == "hotel":
+            start, end = hs.booking_dates(booking)
+            return (f"{self.hotel_profile['name']}: stay in Rm {booking['room']}, "
+                    f"{start.strftime('%d %b')}–{end.strftime('%d %b')} ({state_text})")
+        when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
+        return f"{self.restaurant_profile['name']}: table for {booking['party']} on {when} ({state_text})"
+
+    def removal_preview(self, block, trending_id=None):
+        """
+        What un-ticking a card (trending_id) or the trash icon (no trending_id) would do. Split into:
+          cancel  - owner bookings (Pending / Confirmed) that need the owner to approve a cancellation
+          remove  - everything else planned there that goes straight away
+        Only the landmark and note the + added itself are left out (removing them needs no confirmation).
+        """
+        dest = trending_by_id()[trending_id] if trending_id else None
+        info = (block.get("quick_add", {}).get(trending_id, {"added_sight": True, "note": None})
+                if trending_id else {"added_sight": False, "note": None})
+        cancel, remove = [], []
+        stay = block["stay"]
+        if stay:
+            kind, booking = self.owner_booking_for(stay)
+            if booking and booking["status"] in LIVE_BOOKING:
+                cancel.append(self._cancel_line(kind, booking))
+            else:
+                remove.append(f"Stay: {stay['name']} ({stay['status']})")
+        for e in block["events"]:
+            kind, booking = self.owner_booking_for(e)
+            if booking and booking["status"] in LIVE_BOOKING:
+                cancel.append(self._cancel_line(kind, booking))
+            elif stay and e["kind"] in ("checkin", "checkout"):
+                continue                                  # part of the stay above
+            else:
+                remove.append(f"{parse_date(e['date']).strftime('%d %b')}{' ' + e['time'] if e['time'] else ''}: {e['text']}")
+        landmark = dest["landmark"] if dest and info.get("added_sight") else None
+        sights = [x for x in block["sights"] if x != landmark]
+        if sights:
+            remove.append("Sightseeing: " + ", ".join(sights))
+        # A booked table already appears under cancel; don't list its restaurant twice.
+        booked_here = self.restaurant_profile["name"] if any(
+            c.startswith(self.restaurant_profile["name"] + ":") for c in cancel) else None
+        dining = [d for d in block["dining"] if d != booked_here]
+        if dining:
+            remove.append("Dining: " + ", ".join(dining))
+        if block["notes"] and block["notes"] != info.get("note") and not block.get("pending_removal"):
+            remove.append("Your notes")
+        return {"title": block["title"], "block_id": block["id"],
+                "dates": f"{parse_date(block['start']).strftime('%d %b')}–{parse_date(block['end']).strftime('%d %b')}",
+                "cancel": cancel, "remove": remove, "plan_stop": block.get("source") == "plan",
+                "needs_confirm": bool(cancel or remove)}
+
+    def quick_remove(self, trending_id, confirm=False):
+        """
+        Un-ticking a card's ✓ removes that destination from the itinerary.
+        - confirm=False always returns a preview first, so the traveller can
+          Remove, Edit booking instead or Keep <city> (even when only what the
+          + added is there; the sheet then says nothing else is planned).
+        - confirm=True:
+          everything goes, except live owner bookings, which are sent to the
+          hotel / restaurant as cancellation requests and stay in the itinerary
+          as "Cancellation requested" until the owner answers.
+        Returns (result, error); result has "preview" and, once done, "requests".
+        """
+        dest = trending_by_id().get(trending_id)
+        if not dest:
+            return None, "Unknown destination"
+        block = self.trending_block(trending_id)
+        if block is None:
+            return None, f"{dest['label']} is not in your itinerary"
+        preview = self.removal_preview(block, trending_id)
+        others = [t for t in block["trending"] if t != trending_id]
+        if not confirm and not others:                 # always ask before removing a destination
+            return {"preview": preview, "done": False}, None
+
+        info = block.get("quick_add", {}).pop(trending_id, {"added_sight": True, "note": None})
+        block["trending"] = others
+        if not block["trending"]:
+            block.pop("trending", None)
+            block.pop("quick_add", None)
+        if info.get("added_sight") and dest["landmark"] in block["sights"]:
+            block["sights"].remove(dest["landmark"])
+        if info.get("note") and block["notes"] == info["note"]:
+            block["notes"] = ""
+        requests = []
+        if not others:
+            requests = self._clear_block_for_removal(block)
+        return {"preview": preview, "done": True, "requests": requests,
+                "kept": self.find_block(block["id"]) is not None}, None
+
+    def delete_block(self, block_id, confirm=False):
+        """
+        Trash icon in the itinerary's Edit mode. Always previews first (the same
+        Remove / Keep sheet as un-ticking a card). Confirmed: like un-ticking, live
+        owner bookings become cancellation requests and stay until the owner answers;
+        everything else goes, and so does the block once nothing is waiting.
+        """
+        block = self.find_block(block_id)
+        if block is None:
+            return None, "That block is no longer in your itinerary. Refresh the page."
+        preview = self.removal_preview(block)
+        if not confirm:
+            return {"preview": preview, "done": False}, None
+        block.pop("trending", None)                       # its Trending card (if any) is un-ticked
+        block.pop("quick_add", None)
+        requests = self._clear_block_for_removal(block, keep_plan_stop=False)
+        return {"preview": preview, "done": True, "requests": requests,
+                "kept": self.find_block(block_id) is not None}, None
+
+    def _clear_block_for_removal(self, block, keep_plan_stop=True):
+        """Empties a block the traveller removed. Live owner bookings become cancellation
+        requests and are kept (with their check-in/out) until the owner answers."""
+        requests = []
+        keep_ids = set()
+        for item in [block["stay"]] + block["events"]:
+            kind, booking = self.owner_booking_for(item)
+            if not booking:
+                continue
+            if booking["status"] in ("Pending", "Confirmed"):
+                self.request_owner_cancellation(kind, booking)
+                requests.append(kind)
+            if booking["status"] == CANCEL_REQUESTED:
+                keep_ids.add(booking["id"])
+                item["status"] = "Cancellation requested"
+        stay_kept = bool(block["stay"]) and block["stay"].get("booking_id") in keep_ids
+        if not stay_kept:
+            block["stay"] = None
+            if block["kind"] == "stay":
+                block["kind"] = "plan"
+        block["events"] = [e for e in block["events"] if e.get("booking_id") in keep_ids
+                           or (stay_kept and e["kind"] in ("checkin", "checkout"))]
+        block["sights"], block["dining"] = [], []
+        if keep_ids:
+            block["pending_removal"] = True
+            block["notes"] = ("Removed from your trip. The booking below stays here until the owner "
+                              "approves the cancellation.")
+        else:
+            block["notes"] = ""
+            if block.get("source") != "plan" or not keep_plan_stop:
+                self.remove_block(block["id"])            # un-ticking keeps a trip-plan stop's (empty) block
+        return requests
+
+    # ----- cancellation requests (traveller -> owner -> traveller) ----------
+    def request_owner_cancellation(self, kind, booking):
+        booking["cancel_prev"] = booking["status"]
+        booking["status"] = CANCEL_REQUESTED
+        if kind == "restaurant":
+            self.booking_notification_id = booking["id"]     # raise the owner's live alert again
+            self.booking_notification_visible = True
+
+    def _drop_cancelled_item(self, booking_id):
+        """Owner approved: take the stay / table out of the traveller's itinerary."""
+        for block in self.blocks:
+            if block["stay"] and block["stay"].get("booking_id") == booking_id:
+                block["stay"] = None
+                block["events"] = [e for e in block["events"] if e["kind"] not in ("checkin", "checkout")]
+                if block["kind"] == "stay":
+                    block["kind"] = "plan"
+            else:
+                before = len(block["events"])
+                block["events"] = [e for e in block["events"] if e.get("booking_id") != booking_id]
+                if len(block["events"]) == before:
+                    continue
+            if block.get("pending_removal") and not (block["stay"] or block["events"]):
+                block.pop("pending_removal")
+                block["notes"] = ""
+                if block.get("source") != "plan" and not block.get("trending"):
+                    self.remove_block(block["id"])
+            return block
+        return None
+
+    def _restore_after_kept(self, booking_id, status_text):
+        """Owner kept the booking: show its real status again."""
+        block = self.set_itinerary_status(booking_id, status_text)
+        if block and block.get("pending_removal"):
+            block["notes"] = ("You removed this destination, but the owner kept this booking. "
+                              "Contact them, or add the destination again.")
+        return block
 
     def add_stay(self, stay_id, prebook=False):
         stay = all_stays().get(stay_id)
@@ -540,9 +746,22 @@ class TripState:
         return block
 
     def remove_event(self, block_id, event_id):
+        """Returns "removed", "requested" (a booked table: the owner must approve) or "waiting"."""
         b = self.find_block(block_id)
-        if b:
-            b["events"] = [e for e in b["events"] if e["id"] != event_id]
+        if not b:
+            return "removed"
+        event = next((e for e in b["events"] if e["id"] == event_id), None)
+        if event is None:
+            return "removed"
+        kind, booking = self.owner_booking_for(event)
+        if booking and booking["status"] in ("Pending", "Confirmed"):
+            self.request_owner_cancellation(kind, booking)
+            event["status"] = "Cancellation requested"
+            return "requested"
+        if booking and booking["status"] == CANCEL_REQUESTED:
+            return "waiting"
+        b["events"] = [e for e in b["events"] if e["id"] != event_id]
+        return "removed"
 
     def add_sight_name(self, block_id, name):
         b = self.find_block(block_id)
@@ -655,6 +874,27 @@ class TripState:
             self.notify_traveller(f"{name} couldn't take your table for {booking['party']} on {when}. "
                                   "Try another time or restaurant.", "bad")
 
+    def decide_table_cancellation(self, booking_id, approve):
+        """Restaurant owner answers a traveller's request to cancel a table."""
+        booking = self.find_booking(booking_id)
+        if not booking or booking["status"] != CANCEL_REQUESTED:
+            return booking
+        prev = booking.pop("cancel_prev", "Confirmed")
+        when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
+        name = self.restaurant_profile["name"]
+        if approve:
+            booking["status"] = "Cancelled"
+            if self._drop_cancelled_item(booking_id) is not None:
+                self.notify_traveller(f"{name} cancelled your table for {booking['party']} on {when}. "
+                                      "It has been removed from your itinerary.", "good")
+        else:
+            booking["status"] = prev
+            text = "Confirmed by restaurant" if prev == "Confirmed" else "Awaiting restaurant"
+            if self._restore_after_kept(booking_id, text) is not None:
+                self.notify_traveller(f"{name} could not cancel your table for {booking['party']} on {when}. "
+                                      "It is still booked and back in your itinerary.", "bad")
+        return booking
+
     def promote(self, item_ids, days, audience):
         promotion = {"id": new_id("pr"), "item_ids": list(item_ids), "days": days, "audience": audience,
                      "until": (dt.date.today() + dt.timedelta(days=days - 1)).isoformat(), "status": "Active"}
@@ -728,6 +968,8 @@ class TripState:
     def set_room_status(self, number, status):
         room = self.find_room(number)
         if room:
+            if status != "booked":
+                room.pop("paid_at_desk", None)            # check-out / closing ends the walk-in's stay
             room["status"] = status
         return room
 
@@ -744,6 +986,80 @@ class TripState:
                 room["status"] = "available"
         self.tell_traveller_about_stay(booking)
         return booking
+
+    def decide_hotel_cancellation(self, booking_id, approve, fee=0):
+        """
+        Owner answers a traveller's cancellation request: keep the booking, or approve it
+        with no charge (fee 0), the full stay (fee = total) or a custom fee. Nothing is
+        charged before this (pre-booking is free); a fee becomes a payment the traveller
+        pays in the app. Paid fees are not refunded.
+        """
+        booking = self.find_hotel_booking(booking_id)
+        if not booking or booking["status"] != CANCEL_REQUESTED:
+            return booking
+        prev = booking.pop("cancel_prev", "Confirmed")
+        start, end = hs.booking_dates(booking)
+        dates = f"{start.strftime('%d %b')}–{end.strftime('%d %b')}"
+        name = self.hotel_profile["name"]
+        if approve:
+            booking["status"] = "Cancelled"
+            booking["cancel_fee"] = int(fee or 0)
+            room = self.find_room(booking["room"])
+            if room and hs.covers_today(booking) and room["status"] in ("held", "booked_online"):
+                room["status"] = "available"
+            if booking["cancel_fee"]:
+                payment = {"id": new_id("pay"), "booking_id": booking_id, "payee": name,
+                           "what": f"Cancellation fee · Rm {booking['room']}, {dates}",
+                           "amount": booking["cancel_fee"], "status": "Due",
+                           "created": dt.date.today().isoformat(), "paid_on": None, "receipt": None}
+                self.payments.insert(0, payment)
+                booking["payment_id"] = payment["id"]
+            in_itinerary = self._drop_cancelled_item(booking_id) is not None
+            if in_itinerary and booking["cancel_fee"]:
+                self.notify_traveller(f"{name} cancelled your stay, Rm {booking['room']}, {dates}, with a "
+                                      f"cancellation fee of PKR {booking['cancel_fee']:,}. Pay it under "
+                                      "Payments in your itinerary.", "bad")
+            elif in_itinerary:
+                self.notify_traveller(f"{name} cancelled your stay, Rm {booking['room']}, {dates}, at no charge. "
+                                      "It has been removed from your itinerary.", "good")
+        else:
+            booking["status"] = prev
+            text = "Confirmed by hotel" if prev == "Confirmed" else "Awaiting hotel"
+            if self._restore_after_kept(booking_id, text) is not None:
+                self.notify_traveller(f"{name} could not cancel your stay, Rm {booking['room']}, {dates}. "
+                                      "It is still booked and back in your itinerary.", "bad")
+        return booking
+
+    def find_payment(self, payment_id):
+        return next((p for p in self.payments if p["id"] == payment_id), None)
+
+    def pay(self, payment_id, method):
+        """Mock payment: marks a due charge paid and issues a receipt number. No refunds."""
+        payment = self.find_payment(payment_id)
+        if not payment or payment["status"] != "Due":
+            return payment
+        payment.update(status="Paid", method=method, paid_on=dt.date.today().isoformat(),
+                       receipt="RC-" + uuid.uuid4().hex[:8].upper())
+        booking = self.find_hotel_booking(payment["booking_id"])
+        if booking:
+            booking["fee_paid"] = True
+        return payment
+
+    def payments_due(self):
+        return [p for p in self.payments if p["status"] == "Due"]
+
+    def mark_paid_at_desk(self, booking_id):
+        """Walk-in / phone bookings pay at the hotel (cash or cheque); the owner records it."""
+        booking = self.find_hotel_booking(booking_id)
+        if booking:
+            booking["paid_at_desk"] = True
+        return booking
+
+    def mark_room_paid_at_desk(self, number):
+        room = self.find_room(number)
+        if room:
+            room["paid_at_desk"] = True
+        return room
 
     def tell_traveller_about_stay(self, booking):
         """Hotel owner answered: update the traveller's itinerary stay and notify them."""

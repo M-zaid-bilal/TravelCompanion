@@ -15,7 +15,7 @@
     {% for region, title in [("international", "International"), ("local", "Local")] %}
     <h3 class="region-title">{{ title }}</h3>
     <div class="dest-grid mega-grid" data-region="{{ region }}">
-      {% for d in trending[region] %}{{ m.dest_card(d) }}{% endfor %}
+      {% for d in trending[region] %}{{ m.dest_card(d, quick_add=True) }}{% endfor %}
     </div>
     {% endfor %}
 
@@ -38,6 +38,7 @@
 {{ m.why_panel(trending) }}
 <ul class="notes">
   <li>Cards are <b>ranked live</b> by the recommender. Change the dates, people or budget, or tap <b>+</b>, and watch them re-order.</li>
+  <li><b>+</b> adds a card to the itinerary; tap the ✓ to remove it (you're always asked first: Remove, Edit booking instead, or Keep).</li>
   <li>Tap a <b>landmark card</b> → <i>To</i> is filled, dates and people stay the same, then tap <b>Search</b>.</li>
   <li>Use <b>Q</b> to pick from the preset city list, the <b>pin</b> to preview on Google Maps.</li>
   <li>The right column is always visible: Profile, Change Password, Share, <b>[12]</b> Calendar, Invite.</li>

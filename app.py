@@ -313,6 +313,7 @@ def itinerary_context(state):
         "range_start": start, "range_end": end, "legs": legs, "colour": colour, "cells": cells,
         "sight_suggestions": sight_suggestions, "stays_lookup": stays,
         "saved_itinerary": state.saved_itinerary,
+        "payments": state.payments, "pay_methods": PAY_METHODS,
     }
 
 
@@ -423,8 +424,8 @@ def api_plan():
         message = "Nights updated"
     else:
         return fail("Unknown trip plan action")
-    if error:
-        return fail(error)
+    if error or message is None:
+        return fail(error or "Something went wrong")
     return ok(message=message + ". Itinerary updated.", plan=state.plan(), summary=trip_summary(state),
               start_date=state.start_date, end_date=state.end_date, count=state.item_count())
 
@@ -481,6 +482,43 @@ def api_quick_add():
     recommender.log_interaction(state, payload().get("id"), "add")
     return ok(message=f"{block['title']} added for {services.nice_date(block['start'])}–{services.nice_date(block['end'])}",
               count=state.item_count())
+
+
+@app.post("/api/itinerary/quick-remove")
+def api_quick_remove():
+    state = current_state()
+    data = payload()
+    confirm = bool(data.get("confirm"))
+    block = state.trending_block(data.get("id"))
+    if confirm and state.offline_mode and block and state.removal_preview(block, data.get("id"))["cancel"]:
+        return fail("You are offline. Asking the owner to cancel a booking needs internet.", 503)
+    result, error = state.quick_remove(data.get("id"), confirm=confirm)
+    if error:
+        return fail(error, count=state.item_count())
+    preview = result["preview"]
+    if not result["done"]:
+        # Something besides the + itself is planned there: let the traveller choose
+        # Remove / Edit booking / Keep before anything changes.
+        return ok(needs_confirm=True, preview=preview, count=state.item_count(),
+                  edit_url=url_for("itinerary") + "#block-" + preview["block_id"])
+    msg = removal_message(state, result)
+    if result["kept"] and preview["plan_stop"] and not result["requests"]:
+        msg += f" {preview['title']} is still a stop on your trip plan (change it in Search)."
+    return ok(message=msg, count=state.item_count(), requests=len(result["requests"]))
+
+
+def removal_message(state, result):
+    """Toast after un-ticking a card or deleting a block."""
+    preview = result["preview"]
+    owners = sorted({state.hotel_profile["name"] if k == "hotel" else state.restaurant_profile["name"]
+                     for k in result["requests"]})
+    msg = f"{preview['title']} removed from your itinerary."
+    if owners:
+        msg += (f" Cancellation request sent to {' and '.join(owners)}. The booking stays in your "
+                "itinerary as 'Cancellation requested' until they answer.")
+    elif result["kept"] and preview["cancel"]:
+        msg += " Bookings already waiting for the owner's answer stay until they reply."
+    return msg
 
 
 @app.post("/api/itinerary/add")
@@ -577,8 +615,17 @@ def api_day_item():
 @app.post("/api/itinerary/event/remove")
 def api_event_remove():
     data = payload()
-    current_state().remove_event(data.get("block_id"), data.get("event_id"))
-    return ok()
+    state = current_state()
+    block = state.find_block(data.get("block_id"))
+    event = next((e for e in block["events"] if e["id"] == data.get("event_id")), None) if block else None
+    _, booking = state.owner_booking_for(event)
+    if booking and booking["status"] in ("Pending", "Confirmed") and state.offline_mode:
+        return fail("You are offline. Asking the owner to cancel a booking needs internet.", 503)
+    outcome = state.remove_event(data.get("block_id"), data.get("event_id"))
+    message = {"removed": "Item removed",
+               "requested": "Cancellation request sent to the restaurant. It stays here until they answer.",
+               "waiting": "Still waiting for the owner to answer your cancellation request."}[outcome]
+    return ok(message=message, outcome=outcome)
 
 
 @app.post("/api/itinerary/sight")
@@ -611,9 +658,42 @@ def api_notes():
 
 @app.post("/api/itinerary/block/remove")
 def api_block_remove():
+    """Trash icon (Edit mode). First call returns the preview for the Remove / Keep sheet;
+    confirm=true removes it, sending cancellation requests for live owner bookings."""
     state = current_state()
-    state.remove_block(payload().get("block_id"))
-    return ok(count=state.item_count())
+    data = payload()
+    confirm = bool(data.get("confirm"))
+    block = state.find_block(data.get("block_id"))
+    if confirm and state.offline_mode and block and state.removal_preview(block)["cancel"]:
+        return fail("You are offline. Asking the owner to cancel a booking needs internet.", 503)
+    result, error = state.delete_block(data.get("block_id"), confirm=confirm)
+    if error:
+        return fail(error, count=state.item_count())
+    if not result["done"]:
+        return ok(needs_confirm=True, preview=result["preview"], count=state.item_count())
+    return ok(message=removal_message(state, result), count=state.item_count(), requests=len(result["requests"]))
+
+
+@app.post("/api/payments/pay")
+@needs_network
+def api_pay():
+    """Mock payment for a hotel cancellation fee. No real money moves; paid fees are not refunded."""
+    state = current_state()
+    data = payload()
+    payment = state.find_payment(data.get("id"))
+    if not payment:
+        return fail("Payment not found")
+    if payment["status"] != "Due":
+        return fail(f"Already paid on {services.nice_date(payment['paid_on'], '%d %b %Y')} (receipt {payment['receipt']}).")
+    method = data.get("method")
+    if method not in PAY_METHODS:
+        return fail("Choose how to pay.")
+    state.pay(payment["id"], PAY_METHODS[method])
+    return ok(message=f"Paid PKR {payment['amount']:,} to {payment['payee']} · receipt {payment['receipt']}",
+              receipt=payment["receipt"])
+
+
+PAY_METHODS = {"card": "Card •••• 4242 (mock)", "jazzcash": "JazzCash (mock)", "easypaisa": "Easypaisa (mock)"}
 
 
 @app.post("/api/itinerary/offline-cache")

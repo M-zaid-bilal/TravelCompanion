@@ -16,6 +16,7 @@ import services
 import reviews
 from helpers import current_state, fail, ok, payload
 from mock_data import ROOM_TYPES
+from state import CANCEL_REQUESTED
 
 bp = Blueprint("hotel_dashboard", __name__)
 
@@ -27,8 +28,16 @@ def booking_view(state, b):
     same_month = start.month == end.month
     dates = start.strftime("%b %d") if b["nights"] == 1 else (
         f"{start.strftime('%b %d')}–{end.strftime('%d') if same_month else end.strftime('%b %d')}")
+    payment = state.find_payment(b.get("payment_id")) if b.get("payment_id") else None
+    if b["status"] == "Cancelled":
+        fee_text = (f"Fee PKR {b['cancel_fee']:,} · {'paid' if payment and payment['status'] == 'Paid' else 'unpaid'}"
+                    if b.get("cancel_fee") else "No charge")
+    else:
+        fee_text = ""
     return dict(b, type_name=hs.TYPE_BY_ID[b["type"]]["name"], dates=dates,
-                end=end.isoformat(), total=hs.booking_total(state, b))
+                end=end.isoformat(), total=hs.booking_total(state, b), fee_text=fee_text,
+                # Walk-in / phone guests pay at the desk; online guests only ever pay a cancellation fee in the app
+                pays_at_desk=b["source"] != "Online")
 
 
 def hotel_context(state):
@@ -38,6 +47,7 @@ def hotel_context(state):
     state.hotel_rate_date = rate_date
     bookings = [booking_view(state, b) for b in state.hotel_bookings]
     pending = [b for b in bookings if b["status"] == "Pending"]
+    cancel_requests = [b for b in bookings if b["status"] == CANCEL_REQUESTED]
     rooms = [dict(r, type_name=hs.TYPE_BY_ID[r["type"]]["name"], type_short=hs.TYPE_BY_ID[r["type"]]["short"],
                   status_text=hs.STATUS_TEXT[r["status"]], locked=r["status"] in hs.OCCUPIED)
              for r in state.hotel_rooms]
@@ -59,8 +69,8 @@ def hotel_context(state):
         day = dt.date.fromisoformat(d)
         calendar.append({
             "date": d, "label": day.strftime("%a %d %b"),
-            "arrivals": [b for b in bookings if b["start"] == d and b["status"] != "Declined"],
-            "in_house": sum(1 for b in state.hotel_bookings if b["status"] == "Confirmed" and hs.overlaps(b, day, day + dt.timedelta(days=1))),
+            "arrivals": [b for b in bookings if b["start"] == d and b["status"] not in ("Declined", "Cancelled")],
+            "in_house": sum(1 for b in state.hotel_bookings if hs.is_confirmed(b) and hs.overlaps(b, day, day + dt.timedelta(days=1))),
             "rates": [{"type": t["name"], "rate": hs.rate_for(state, d, t["id"]),
                        "override": t["id"] in state.daily_rates.get(d, {})} for t in ROOM_TYPES],
         })
@@ -72,6 +82,8 @@ def hotel_context(state):
         "bookings": bookings,
         "pending": pending,
         "pending_count": len(pending),
+        "cancel_requests": cancel_requests,
+        "alert_count": len(pending) + len(cancel_requests),
         "rooms": rooms,
         "rate_date": rate_date,
         "rate_min": hs.today().isoformat(),
@@ -139,6 +151,74 @@ def api_decide():
     return ok(message=f"{booking['guest']} · Rm {booking['room']} {verb}. Guest notified.")
 
 
+@bp.post("/api/hotel/bookings/cancellation")
+def api_cancellation():
+    """Owner answers a traveller's cancellation request: approve, or keep the booking."""
+    state = current_state()
+    data = payload()
+    existing = state.find_hotel_booking(data.get("id"))
+    if not existing:
+        return fail("Booking not found")
+    if existing["status"] != CANCEL_REQUESTED:
+        return fail(f"There is no cancellation request on this booking (it is {existing['status'].lower()}).")
+    approve = bool(data.get("approve"))
+    fee = 0
+    if approve:
+        total = hs.booking_total(state, existing)
+        charge = data.get("charge", "none")
+        if charge == "full":
+            fee = total
+        elif charge == "custom":
+            try:
+                fee = int(round(float(data.get("fee"))))
+            except (TypeError, ValueError):
+                return fail("Enter the cancellation fee in PKR.")
+            if not 1 <= fee <= total:
+                return fail(f"The fee must be between PKR 1 and the full stay, PKR {total:,}.")
+        elif charge != "none":
+            return fail("Choose no charge, full charge or a custom fee.")
+    booking = state.decide_hotel_cancellation(existing["id"], approve, fee)
+    if booking["status"] == "Cancelled":
+        charged = f"Fee PKR {fee:,} sent to the guest to pay" if fee else "No charge"
+        return ok(message=f"{booking['guest']} · Rm {booking['room']} cancelled. {charged}. Room released, guest notified.")
+    return ok(message=f"{booking['guest']} · Rm {booking['room']} kept as {booking['status'].lower()}. Guest notified.")
+
+
+@bp.post("/api/hotel/bookings/paid")
+def api_paid_at_desk():
+    """Walk-in / phone booking paid at the desk (cash or cheque)."""
+    state = current_state()
+    booking = state.find_hotel_booking(payload().get("id"))
+    if not booking:
+        return fail("Booking not found")
+    if booking["source"] == "Online":
+        return fail("Online bookings aren't paid at the desk in this prototype; only a cancellation fee is paid in the app.")
+    if booking["status"] in ("Declined", "Cancelled"):
+        return fail(f"This booking was {booking['status'].lower()}.")
+    if booking.get("paid_at_desk"):
+        return fail("Already marked paid at the desk.")
+    state.mark_paid_at_desk(booking["id"])
+    return ok(message=f"{booking['guest']} · Rm {booking['room']} marked paid at the desk "
+                      f"(PKR {hs.booking_total(state, booking):,})")
+
+
+@bp.post("/api/hotel/rooms/paid")
+def api_room_paid():
+    """A walk-in guest in a room (no booking record) paid at the desk."""
+    state = current_state()
+    try:
+        number = int(payload().get("number"))
+    except (TypeError, ValueError):
+        return fail("Unknown room")
+    room = state.find_room(number)
+    if not room:
+        return fail("Unknown room")
+    if room["status"] != "booked":
+        return fail(f"Rm {number} has no walk-in guest.")
+    state.mark_room_paid_at_desk(number)
+    return ok(message=f"Rm {number}: walk-in marked paid at the desk")
+
+
 @bp.post("/api/hotel/rooms/status")
 def api_room_status():
     state = current_state()
@@ -155,7 +235,13 @@ def api_room_status():
         return fail("Unknown room status")
     if status == "closed" and room["status"] in hs.OCCUPIED:
         return fail(f"Rm {number} has a guest. Check them out before closing the room.")
+    was_walk_in, paid = room["status"] == "booked", bool(room.get("paid_at_desk"))
+    checkout = status == "available" and room["status"] in hs.OCCUPIED
     state.set_room_status(number, status)
+    if checkout:
+        note = "" if not was_walk_in else (" Paid at the desk." if paid else
+                                           " Payment was not marked as received at the desk.")
+        return ok(message=f"Rm {number} checked out and available.{note}", occupancy=hs.occupancy(state.hotel_rooms))
     text = {"available": "is available for booking", "closed": "is closed (not sold to travellers)",
             "booked": "is marked booked (walk-in)"}[status]
     return ok(message=f"Rm {number} {text}", occupancy=hs.occupancy(state.hotel_rooms))

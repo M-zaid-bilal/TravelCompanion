@@ -430,6 +430,8 @@ table.orders { width: 100%; border-collapse: collapse; font-size: .84em; }
 .status-chip.completed, .status-chip.confirmed { background: #e3f4e6; color: var(--good); }
 .status-chip.preparing, .status-chip.pending { background: #fff3dc; color: #8a5a00; }
 .status-chip.online { background: #e8efff; color: #2f6fdd; }
+.status-chip.cancel-requested { background: #fff3dc; color: #8a5a00; border-color: #f0c97a; }
+.alert-list li.cancel-request { flex-wrap: wrap; }
 
 .dish-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5em; }
 .dish { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .2em; padding: .5em .3em; border: 1px dashed var(--line); border-radius: 12px; font-size: .85em; }
@@ -734,3 +736,31 @@ button.plan-end:hover, button.plan-end:focus-visible { color: var(--brand, #0b6e
 .u-actions a { color: var(--green); }
 .tag.wait { background: #fff3dc; color: #8a5a00; }
 .tag.bad { background: #fde3e0; color: var(--danger); }
+
+/* Un-ticking a destination card: Remove / Edit booking / Keep destination */
+.rd-group h3 { font-size: .9em; margin: .8em 0 .3em; }
+.rd-group ul { margin: 0 0 .3em; padding-left: 1.2em; font-size: .88em; }
+.rd-group li { margin: .15em 0; }
+.rd-actions { display: flex; flex-direction: column; gap: .45em; margin-top: 1em; }
+.rd-actions .btn { width: 100%; justify-content: center; }
+.btn.primary.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
+.alert-list.full li.cancelled { opacity: .55; }
+
+/* Hotel owner: cancellation charge sheet */
+.charge-choice { border: 1.5px solid var(--line); border-radius: 10px; padding: .5em .8em; display: grid; gap: .35em; }
+.charge-choice legend { font-weight: 700; padding: 0 .3em; }
+.charge-choice input[type=radio] { padding: 0; border: 0; width: auto; }
+.charge-choice .hc-fee { display: grid; gap: .2em; }
+.charge-choice .hc-fee[hidden] { display: none; }
+.alert-list.full .alert-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+/* Traveller: Payments (hotel cancellation fees, mock) */
+.payments { margin: .6em 0; padding: .7em .8em; background: var(--card); border: 1.5px solid var(--danger); border-radius: var(--radius); }
+.payments h2 { font-size: 1em; margin: 0 0 .3em; }
+.pay-list { list-style: none; margin: 0; padding: 0; font-size: .88em; }
+.pay-row { display: flex; align-items: center; gap: .5em; padding: .45em 0; border-top: 1px solid var(--line); }
+.pay-row:first-child { border-top: 0; }
+.pay-row.paid { opacity: .7; }
+.pay-amount { white-space: nowrap; }
+.pay-big { font-size: 1.6em; font-weight: 800; margin: .2em 0 .6em; }
+.payments.all-paid { border-color: var(--line); }

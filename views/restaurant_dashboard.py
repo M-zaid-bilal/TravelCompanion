@@ -14,6 +14,7 @@ import restaurant_service as rs
 import reviews
 import services
 from helpers import current_state, fail, needs_network, ok, payload
+from state import CANCEL_REQUESTED
 from views.owner_context import owner_context
 
 bp = Blueprint("restaurant_dashboard", __name__)
@@ -59,10 +60,30 @@ def api_booking_status():
     status = data.get("status")
     if status not in ("Confirmed", "Declined", "Pending"):
         return fail("Unknown booking status")
-    booking = current_state().set_booking_status(data.get("id"), status)
-    if not booking:
+    state = current_state()
+    existing = state.find_booking(data.get("id"))
+    if not existing:
         return fail("Booking not found")
+    if existing["status"] in (CANCEL_REQUESTED, "Cancelled"):
+        return fail("The guest asked to cancel this booking. Approve the cancellation or keep the booking.")
+    booking = state.set_booking_status(existing["id"], status)
     return ok(message=f"{booking['name']}'s booking {status.lower()}")
+
+
+@bp.post("/api/restaurant/bookings/cancellation")
+def api_booking_cancellation():
+    """Owner answers a traveller's request to cancel a table: approve, or keep the booking."""
+    state = current_state()
+    data = payload()
+    existing = state.find_booking(data.get("id"))
+    if not existing:
+        return fail("Booking not found")
+    if existing["status"] != CANCEL_REQUESTED:
+        return fail(f"There is no cancellation request on this booking (it is {existing['status'].lower()}).")
+    booking = state.decide_table_cancellation(existing["id"], bool(data.get("approve")))
+    if booking["status"] == "Cancelled":
+        return ok(message=f"{booking['name']}'s table cancelled. Guest notified.")
+    return ok(message=f"{booking['name']}'s table kept as {booking['status'].lower()}. Guest notified.")
 
 
 @bp.post("/api/restaurant/book")

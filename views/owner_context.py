@@ -34,7 +34,7 @@ def owner_context(state):
                   for p in state.active_promotions if rs.is_active(p)]
     offers = [dict(o, names=[items[i]["name"] for i in o["item_ids"] if i in items])
               for o in state.active_offers if rs.is_active(o)]
-    bookings = [booking_view(state, b) for b in state.current_bookings if b["status"] != "Declined"]
+    bookings = [booking_view(state, b) for b in state.current_bookings if b["status"] not in ("Declined", "Cancelled")]
     alert = state.notification_booking()
     return {
         "hours_summary": rs.hours_summary(state.operating_hours),
@@ -45,6 +45,7 @@ def owner_context(state):
         "offers": offers,
         "bookings": bookings,
         "pending_count": sum(1 for b in bookings if b["status"] == "Pending"),
+        "cancel_count": sum(1 for b in bookings if b["status"] == "Cancel requested"),
         "alert": booking_view(state, alert) if alert else None,
         "menu_lookup": items,
         "item_offer": {i: rs.offer_percent(i, state.active_offers) for i in items if rs.offer_percent(i, state.active_offers)},

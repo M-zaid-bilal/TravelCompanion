@@ -56,7 +56,7 @@
 {% if alert %}
 <div class="booking-alert{{ '' if state.booking_notification_visible else ' is-hidden' }}" id="bookingAlert" role="status">
   <div class="ba-card" {{ '' if state.booking_notification_visible else 'hidden' }}>
-    <p>🔔 <b>{{ alert.name }}</b> booked a table of {{ alert.party }}
+    <p>🔔 <b>{{ alert.name }}</b> {{ 'asks to cancel their table' if alert.status == 'Cancel requested' else 'booked a table' }} of {{ alert.party }}
       {{ 'today' if alert.is_today else 'on ' ~ alert.day_name }} at {{ alert.time_text }}
       <span class="tag {{ 'good' if alert.status == 'Confirmed' else '' }}">{{ alert.status }}</span></p>
     <div class="row gap">

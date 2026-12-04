@@ -20,6 +20,13 @@
 </div>
 {%- endmacro %}
 
+{% macro cancel_actions(b) -%}
+<span class="alert-actions">
+  <button type="button" class="btn tiny primary" data-hotel-cancel-open="{{ b.id }}" aria-label="Approve cancellation for {{ b.guest }}: choose the charge">Approve cancellation…</button>
+  <button type="button" class="btn tiny ghost" data-hotel-cancel="{{ b.id }}" data-approve="0" aria-label="Keep {{ b.guest }}'s booking">Keep booking</button>
+</span>
+{%- endmacro %}
+
 {% block screen %}
 <header class="hotel-head">
   <div class="hh-top">
@@ -27,8 +34,8 @@
       <h1>Hotel Owner Dashboard</h1>
       <p class="muted small">{{ hotel.name }} · {{ hotel.area }}, Islamabad</p>
     </div>
-    <button type="button" class="icon-btn bell" data-open="hotel-alerts" aria-label="Booking alerts, {{ pending_count }} pending">
-      🔔{% if pending_count %}<b class="bell-badge">{{ pending_count }}</b>{% endif %}</button>
+    <button type="button" class="icon-btn bell" data-open="hotel-alerts" aria-label="Booking alerts, {{ pending_count }} pending{% if cancel_requests %}, {{ cancel_requests|length }} cancellation request{{ 's' if cancel_requests|length != 1 }}{% endif %}">
+      🔔{% if alert_count %}<b class="bell-badge">{{ alert_count }}</b>{% endif %}</button>
     <button type="button" class="avatar-btn" data-open="hotel-profile" aria-label="Hotel profile">
       <span class="avatar">{{ hotel.owner.split()|map('first')|join }}</span></button>
   </div>
@@ -59,6 +66,15 @@
   <div class="oc-head"><h2 id="ttlAlerts">Incoming Booking Alerts</h2>
     <button type="button" class="linkish" data-open="hotel-alerts">view all ›</button></div>
   <ul class="alert-list">
+    {# Traveller removed this destination: the owner approves the cancellation or keeps the booking #}
+    {% for b in cancel_requests %}
+    <li class="cancel-request">
+      <span class="grow">• <b>{{ b.guest }}</b> asks to cancel · Rm {{ b.room }} ({{ b.type_name }}) · {{ b.dates }}
+        <span class="status-chip cancel-requested">Cancel requested</span>
+        <small class="muted">was {{ b.cancel_prev|lower }}</small></span>
+      {{ cancel_actions(b) }}
+    </li>
+    {% endfor %}
     {% for b in pending[:3] %}
     <li>
       <span class="grow">• <b>{{ b.guest }}</b> · Rm {{ b.room }} ({{ b.type_name }}) · {{ b.dates }}
@@ -70,7 +86,7 @@
       </span>
     </li>
     {% else %}
-    <li class="muted">No new bookings. You're all caught up.</li>
+    {% if not cancel_requests %}<li class="muted">No new bookings. You're all caught up.</li>{% endif %}
     {% endfor %}
   </ul>
 </section>
@@ -140,7 +156,7 @@
       <a href="{{ url_for('hotel_dashboard.dashboard', tab='dashboard', date=d.date) }}" class="cal-day{{ ' has-arrivals' if d.arrivals }}">
         <span class="cd-date"><b>{{ d.label }}</b>
           <small class="muted">{{ d.arrivals|length }} arrival{{ '' if d.arrivals|length == 1 else 's' }}{% if d.in_house %} · {{ d.in_house }} confirmed in house{% endif %}</small>
-          {% if d.arrivals %}<small>{% for b in d.arrivals %}{{ b.guest }} (Rm {{ b.room }}{{ ', pending' if b.status == 'Pending' }}){{ '' if loop.last else ', ' }}{% endfor %}</small>{% endif %}</span>
+          {% if d.arrivals %}<small>{% for b in d.arrivals %}{{ b.guest }} (Rm {{ b.room }}{{ ', pending' if b.status == 'Pending' }}{{ ', cancel requested' if b.status == 'Cancel requested' }}){{ '' if loop.last else ', ' }}{% endfor %}</small>{% endif %}</span>
         <span class="cd-rates">{% for r in d.rates %}<small class="{{ 'override' if r.override }}">{{ r.type[:3] }} {{ "{:,}".format(r.rate) }}</small>{% endfor %}</span>
       </a>
     </li>
@@ -158,12 +174,23 @@
     <li class="{{ b.status|lower }}">
       <span class="grow"><b>{{ b.guest }}</b> · Rm {{ b.room }} ({{ b.type_name }}) · {{ b.dates }}<br>
         <small class="muted">{{ b.nights }} night{{ 's' if b.nights != 1 }} · PKR {{ "{:,}".format(b.total) }} · via {{ b.source }}</small></span>
-      {% if b.status == 'Pending' %}
+      {% if b.status == 'Cancel requested' %}
+      {{ cancel_actions(b) }}
+      {% elif b.status == 'Pending' %}
       <span class="alert-actions">
         <button type="button" class="icon-btn mini ok" data-hotel-decide="{{ b.id }}" data-accept="1" aria-label="Accept {{ b.guest }}">{{ m.icon("check") }}</button>
         <button type="button" class="icon-btn mini danger" data-hotel-decide="{{ b.id }}" data-accept="0" aria-label="Decline {{ b.guest }}">{{ m.icon("close") }}</button>
       </span>
-      {% else %}<span class="status-chip {{ b.status|lower }}">{{ b.status }}</span>{% endif %}
+      {% else %}
+      <span class="alert-actions">
+        <span class="status-chip {{ b.status|lower|replace(' ', '-') }}">{{ b.status }}</span>
+        {% if b.fee_text %}<small class="muted">{{ b.fee_text }}</small>{% endif %}
+        {% if b.pays_at_desk and b.status == 'Confirmed' %}
+          {% if b.paid_at_desk %}<span class="status-chip confirmed">Paid at desk</span>
+          {% else %}<button type="button" class="btn tiny ghost" data-hotel-paid="{{ b.id }}" aria-label="Mark {{ b.guest }} paid at the desk">Mark paid at desk</button>{% endif %}
+        {% endif %}
+      </span>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -176,6 +203,35 @@
     <button type="button" class="btn ghost danger" data-hotel-decide="" data-accept="0">Decline</button>
     <button type="button" class="btn primary" data-hotel-decide="" data-accept="1">{{ m.icon("check") }} Accept</button>
   </div>
+  <div id="hbCancelActions" hidden>
+    <p class="muted small">The guest removed this destination from their trip and asks you to cancel.</p>
+    <div class="row gap">
+      <button type="button" class="btn ghost" data-hotel-cancel="" data-approve="0">Keep booking</button>
+      <button type="button" class="btn primary" data-hotel-cancel-open="">Approve cancellation…</button>
+    </div>
+  </div>
+  <div class="row gap" id="hbDeskActions" hidden>
+    <button type="button" class="btn ghost" data-hotel-paid="">Mark paid at desk (cash / cheque)</button>
+  </div>
+</section>
+
+{# Approve a traveller's cancellation: no charge, full charge or a custom fee (paid by the guest in the app, mock) #}
+<section class="sheet" id="modal-hotel-cancel" role="dialog" aria-modal="true" aria-labelledby="ttlHC" hidden>
+  <header class="sheet-head"><h2 id="ttlHC">Approve cancellation</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <p id="hcWho"></p>
+  <form class="stack" data-hotel-cancel-form>
+    <input type="hidden" name="booking_id">
+    <fieldset class="charge-choice">
+      <legend>Charge the guest?</legend>
+      <label class="check"><input type="radio" name="charge" value="none" checked> No charge</label>
+      <label class="check"><input type="radio" name="charge" value="full"> Full charge · <b id="hcTotal"></b></label>
+      <label class="check"><input type="radio" name="charge" value="custom"> Custom fee</label>
+      <label class="hc-fee" hidden>Fee in PKR<input type="number" name="fee" min="1" step="1" inputmode="numeric"></label>
+    </fieldset>
+    <p class="muted small">Pre-bookings are free, so this fee is the only charge. The guest pays it in the app. Paid fees are not refunded.</p>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Approve cancellation</button>
+  </form>
 </section>
 
 <section class="sheet" id="modal-hotel-room" role="dialog" aria-modal="true" aria-labelledby="ttlRoom" hidden>
@@ -184,6 +240,7 @@
   <div class="row gap" id="roomActions">
     <button type="button" class="btn ghost" data-room-set="available">Mark available</button>
     <button type="button" class="btn ghost" data-room-set="booked">Walk-in (booked)</button>
+    <button type="button" class="btn ghost" data-room-paid hidden>Mark paid at desk (cash / cheque)</button>
     <button type="button" class="btn ghost" data-room-set="available" data-checkout>Check out guest</button>
     <button type="button" class="btn ghost danger" data-room-set="closed">Close for maintenance</button>
   </div>
@@ -208,6 +265,9 @@
 {% block notes %}
 <ul class="notes">
   <li>The bell and <b>view all</b> show every booking. ✓ accepts, ✕ declines, <b>View</b> shows the full booking.</li>
+  <li><b>Approve cancellation…</b> lets you choose <b>No charge</b>, <b>Full charge</b> (the whole stay) or a <b>Custom fee</b>. The guest pays the fee in the app (mock payment); paid fees are not refunded. Pre-bookings themselves are never charged.</li>
+  <li>Walk-in and phone guests pay at the desk: <b>Mark paid at desk</b> on the booking (view all) or on a walk-in room. Check-out tells you if a walk-in hasn't paid.</li>
+  <li>When a traveller un-ticks Islamabad and removes their booking, it shows here as <b>Cancel requested</b>: <b>Approve cancellation</b> frees the room, <b>Keep booking</b> leaves it as it was. Either way the traveller is told.</li>
   <li><b>Daily Rates Controls</b>: pick a date, use −/+ (PKR 500) or type a rate, then <b>Apply Rates</b>. <b>Reset</b> goes back to base rates.</li>
   <li><b>Room Status</b>: switch a free room ON/OFF (open for sale / closed). Tap a room for check-out, walk-in or maintenance.</li>
   <li><b>Rooms</b> lists all 24 rooms with filters; <b>Calendar</b> shows arrivals and rates month by month for the next 6 months (use the arrows by the month name).</li>

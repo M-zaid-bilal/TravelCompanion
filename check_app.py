@@ -12,6 +12,7 @@ Run from the project folder (the one that contains app.py):
 import datetime as dt
 import sys
 
+import hotel_service as hs
 from app import app
 
 client = app.test_client()
@@ -19,7 +20,7 @@ results = []
 
 
 def check(name, condition, detail=""):
-    results.append(condition)
+    results.append(bool(condition))
     print(f"{'PASS' if condition else 'FAIL'}  {name}" + (f"  ({detail})" if detail and not condition else ""))
 
 
@@ -59,6 +60,24 @@ code, body = post("/api/itinerary/quick-add", {"id": "swat"})
 check("Quick-add (+) adds Swat", body.get("ok"))
 code, body = post("/api/itinerary/quick-add", {"id": "swat"})
 check("Quick-add twice is refused", code == 400)
+before = body.get("count")
+code, body = post("/api/itinerary/quick-remove", {"id": "swat"})
+check("Un-ticking (✓) always asks first, even with nothing else planned", body.get("needs_confirm")
+      and not body["preview"]["cancel"] and not body["preview"]["remove"] and body.get("count") == before)
+code, body = post("/api/itinerary/quick-remove", {"id": "swat", "confirm": True})
+check("Confirming removes Swat", body.get("ok") and body.get("count") == before - 1)
+code, body = post("/api/itinerary/quick-remove", {"id": "swat", "confirm": True})
+check("Un-ticking twice is refused", code == 400)
+code, body = post("/api/itinerary/quick-add", {"id": "swat"})
+check("Ticking again re-adds Swat", body.get("ok"))
+before = body.get("count")
+post("/api/itinerary/add", {"type": "sight", "id": "swt-kalam"})
+code, body = post("/api/itinerary/quick-remove", {"id": "swat"})
+check("Un-ticking a block with added plans asks first", body.get("needs_confirm") and body.get("count") == before)
+code, body = post("/api/itinerary/quick-remove", {"id": "swat", "confirm": True})
+check("After confirming, the block and its plans go", body.get("ok") and body.get("count") == before - 1)
+code, body = post("/api/itinerary/quick-add", {"id": "swat"})
+check("Card can be ticked again after that", body.get("ok"))
 code, body = post("/api/itinerary/add", {"type": "sight", "id": "isb-faisal"})
 check("Add sightseeing from results", body.get("ok") or "already" in body.get("error", ""))
 code, body = post("/api/itinerary/day-item", {"date": "2026-08-28", "text": "Lunch", "kind": "meal"})
@@ -329,6 +348,180 @@ check("Restaurant declines the table", body.get("ok"), body.get("error", ""))
 check("Itinerary now says 'Declined by restaurant'", "Declined by restaurant" in get("/itinerary").data.decode())
 code, body = post("/api/updates/read", {})
 check("Dismiss all clears the updates", body.get("ok") and "travellerUpdates" not in get("/minimal").data.decode())
+
+# ---------------------------------------------------------------------------
+print("\n== Un-ticking a destination that has bookings ==")
+from state import get_state as _get_state
+post("/api/reset", {"empty": True})
+with client.session_transaction() as _s:
+    st = _get_state(_s["sid"])
+check("Mega view cards have + too", "data-quick-add=" in get("/mega").data.decode())
+post("/api/hotel/view-as-traveller")                    # trip to Islamabad
+post("/api/itinerary/quick-add", {"id": "islamabad"})
+code, body = post("/api/itinerary/add", {"type": "stay", "id": "isb-margalla", "prebook": True})
+check("Pre-book goes into the ticked Islamabad block", body.get("ok") and st.trending_block("islamabad")["stay"]
+      and st.trending_block("islamabad")["stay"].get("booking_id"), body.get("error", ""))
+hb_id = st.trending_block("islamabad")["stay"]["booking_id"]
+post("/api/hotel/bookings/decide", {"id": hb_id, "accept": True})
+count_before = st.item_count()
+code, body = post("/api/itinerary/quick-remove", {"id": "islamabad"})
+check("Un-tick asks first when there's a booking", body.get("needs_confirm") and body["preview"]["cancel"]
+      and "Margalla View Hotel" in body["preview"]["cancel"][0] and "#block-" in body.get("edit_url", ""))
+check("Asking changes nothing (still ticked, booking still confirmed)",
+      "islamabad" in st.quick_added_ids() and st.find_hotel_booking(hb_id)["status"] == "Confirmed"
+      and st.item_count() == count_before)
+post("/api/ui", {"key": "offline_mode", "value": True})
+code, body = post("/api/itinerary/quick-remove", {"id": "islamabad", "confirm": True})
+check("Removing a booked destination is blocked offline", code == 503 and "islamabad" in st.quick_added_ids())
+post("/api/ui", {"key": "offline_mode", "value": False})
+code, body = post("/api/itinerary/quick-remove", {"id": "islamabad", "confirm": True})
+check("Remove sends a cancellation request to the hotel", body.get("ok") and body.get("requests") == 1
+      and st.find_hotel_booking(hb_id)["status"] == "Cancel requested", body.get("error", ""))
+check("Card is un-ticked, the stay waits as 'Cancellation requested'",
+      "islamabad" not in st.quick_added_ids() and "Cancellation requested" in get("/itinerary").data.decode())
+check("The room stays held until the hotel answers",
+      any(b["id"] == hb_id and b["status"] in hs.HOLDS_ROOM for b in st.hotel_bookings))
+page = get("/hotel").data.decode()
+check("Hotel owner sees the request with Approve / Keep", f'data-hotel-cancel-open="{hb_id}"' in page
+      and "Keep booking" in page)
+code, body = post("/api/hotel/bookings/decide", {"id": hb_id, "accept": False})
+check("Plain accept/decline can't touch a cancellation request", code == 400)
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb_id, "approve": False})
+check("Hotel keeps the booking: back to Confirmed", body.get("ok") and st.find_hotel_booking(hb_id)["status"] == "Confirmed"
+      and "Confirmed by hotel" in get("/itinerary").data.decode())
+check("Traveller is told the hotel kept it", "could not cancel your stay" in get("/minimal").data.decode())
+post("/api/itinerary/quick-add", {"id": "islamabad"})
+code, body = post("/api/itinerary/quick-remove", {"id": "islamabad"})
+check("Ticking again and un-ticking asks again", body.get("needs_confirm"))
+post("/api/itinerary/quick-remove", {"id": "islamabad", "confirm": True})
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb_id, "approve": True})
+check("Hotel approves: booking Cancelled", body.get("ok") and st.find_hotel_booking(hb_id)["status"] == "Cancelled")
+check("Approved: the stay leaves the itinerary", not any(b["stay"] for b in st.blocks)
+      and st.item_count() == count_before - 1)
+check("Traveller is told it was cancelled", "cancelled your stay" in get("/minimal").data.decode())
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb_id, "approve": True})
+check("Approving twice is refused", code == 400)
+
+post("/api/restaurant/view-as-traveller")              # trip to Karachi
+post("/api/itinerary/quick-add", {"id": "karachi"})
+post("/api/restaurant/book", {"name": "Test Guest", "phone": "0300-1234567", "party": 2,
+                              "date": st.start_date, "time": "14:00"})
+bk_id = next(e["booking_id"] for e in st.trending_block("karachi")["events"] if e.get("booking_id"))
+code, body = post("/api/itinerary/quick-remove", {"id": "karachi", "confirm": True})
+check("Removing Karachi asks Ali's Kitchen to cancel the table", body.get("ok")
+      and st.find_booking(bk_id)["status"] == "Cancel requested")
+page = get("/restaurant").data.decode()
+check("Restaurant owner sees Approve cancellation", f'data-booking-cancel="{bk_id}"' in page)
+code, body = post("/api/restaurant/bookings/status", {"id": bk_id, "status": "Confirmed"})
+check("Restaurant can't plain-confirm a cancellation request", code == 400)
+code, body = post("/api/restaurant/bookings/cancellation", {"id": bk_id, "approve": True})
+check("Restaurant approves: table cancelled and gone from the itinerary",
+      body.get("ok") and st.find_booking(bk_id)["status"] == "Cancelled"
+      and "Table for 2 at Ali" not in get("/itinerary").data.decode())
+
+post("/api/itinerary/quick-add", {"id": "swat"})
+post("/api/itinerary/add", {"type": "sight", "id": "swt-kalam"})
+code, body = post("/api/itinerary/quick-remove", {"id": "swat"})
+check("No booking: still asks, nothing to cancel", body.get("needs_confirm") and not body["preview"]["cancel"]
+      and any("Sightseeing" in x for x in body["preview"]["remove"]))
+code, body = post("/api/itinerary/quick-remove", {"id": "swat", "confirm": True})
+check("Confirmed: destination and its plans removed", body.get("ok") and st.trending_block("swat") is None
+      and body.get("requests") == 0)
+
+# ---------------------------------------------------------------------------
+print("\n== Trash icon, cancellation fees and payments ==")
+st.payments.clear()
+
+
+def prebook_and_confirm():
+    post("/api/hotel/view-as-traveller")
+    post("/api/itinerary/add", {"type": "stay", "id": "isb-margalla", "prebook": True})
+    blk = next(b for b in st.blocks if b["stay"] and b["stay"].get("booking_id")
+               and st.find_hotel_booking(b["stay"]["booking_id"])["status"] == "Pending")
+    return blk, blk["stay"]["booking_id"]
+
+
+blk, hb2 = prebook_and_confirm()
+check("Pre-booking charges nothing", not st.payments)
+post("/api/hotel/bookings/decide", {"id": hb2, "accept": True})
+check("Hotel confirming charges nothing either", not st.payments)
+code, body = post("/api/itinerary/block/remove", {"block_id": blk["id"]})
+check("Trash icon asks first and lists the booking", body.get("needs_confirm") and body["preview"]["cancel"]
+      and st.find_block(blk["id"]) is not None)
+code, body = post("/api/itinerary/block/remove", {"block_id": blk["id"], "confirm": True})
+check("Trash sends a cancellation request instead of deleting the booking", body.get("ok")
+      and st.find_hotel_booking(hb2)["status"] == "Cancel requested"
+      and "Cancellation requested" in get("/itinerary").data.decode())
+check("Hotel owner gets Approve cancellation… for it", f'data-hotel-cancel-open="{hb2}"' in get("/hotel").data.decode())
+total = hs.booking_total(st, st.find_hotel_booking(hb2))
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb2, "approve": True, "charge": "custom", "fee": 0})
+check("Custom fee of 0 is rejected", code == 400)
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb2, "approve": True, "charge": "custom", "fee": total + 1})
+check("Custom fee above the full stay is rejected", code == 400)
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb2, "approve": True, "charge": "custom", "fee": 2500})
+pay = st.payments[0] if st.payments else {}
+check("Approve with a custom fee: cancelled, PKR 2,500 due", body.get("ok") and st.find_hotel_booking(hb2)["status"] == "Cancelled"
+      and pay.get("amount") == 2500 and pay.get("status") == "Due", body.get("error", ""))
+check("Traveller is told the fee is due", "cancellation fee of PKR 2,500" in get("/minimal").data.decode())
+check("Itinerary shows Payments with a Pay button", f'data-pay="{pay.get("id")}"' in get("/itinerary").data.decode())
+post("/api/ui", {"key": "offline_mode", "value": True})
+code, body = post("/api/payments/pay", {"id": pay.get("id"), "method": "card"})
+check("Paying is blocked offline", code == 503)
+post("/api/ui", {"key": "offline_mode", "value": False})
+code, body = post("/api/payments/pay", {"id": pay.get("id"), "method": "bitcoin"})
+check("Unknown payment method is rejected", code == 400)
+code, body = post("/api/payments/pay", {"id": pay.get("id"), "method": "card"})
+check("Mock pay marks it paid with a receipt", body.get("ok") and pay["status"] == "Paid" and pay["receipt"])
+code, body = post("/api/payments/pay", {"id": pay.get("id"), "method": "card"})
+check("Paying twice is refused", code == 400)
+check("Hotel owner sees the fee was paid", "Fee PKR 2,500 · paid" in get("/hotel").data.decode())
+
+blk, hb3 = prebook_and_confirm()
+post("/api/hotel/bookings/decide", {"id": hb3, "accept": True})
+post("/api/itinerary/block/remove", {"block_id": blk["id"], "confirm": True})
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb3, "approve": True, "charge": "full"})
+full = hs.booking_total(st, st.find_hotel_booking(hb3))
+check("Approve with full charge: fee is the whole stay", body.get("ok") and st.payments[0]["amount"] == full)
+blk, hb4 = prebook_and_confirm()
+post("/api/itinerary/block/remove", {"block_id": blk["id"], "confirm": True})
+n_payments = len(st.payments)
+code, body = post("/api/hotel/bookings/cancellation", {"id": hb4, "approve": True, "charge": "none"})
+check("Approve with no charge: nothing to pay", body.get("ok") and len(st.payments) == n_payments
+      and "at no charge" in get("/minimal").data.decode())
+
+post("/api/restaurant/view-as-traveller")
+post("/api/restaurant/book", {"name": "Test Guest", "phone": "0300-1234567", "party": 4,
+                              "date": st.start_date, "time": "15:00"})
+tblk, tev = next((b, e) for b in st.blocks for e in b["events"]
+                 if e.get("booking_id") and st.find_booking(e["booking_id"])["status"] == "Pending")
+code, body = post("/api/itinerary/event/remove", {"block_id": tblk["id"], "event_id": tev["id"]})
+check("✕ on a booked table sends a cancellation request", body.get("outcome") == "requested"
+      and st.find_booking(tev["booking_id"])["status"] == "Cancel requested" and tev in tblk["events"])
+code, body = post("/api/itinerary/event/remove", {"block_id": tblk["id"], "event_id": tev["id"]})
+check("✕ again just says it's still waiting", body.get("outcome") == "waiting")
+
+desk = next(b for b in st.hotel_bookings if b["source"] != "Online")
+if desk["status"] == "Pending":
+    post("/api/hotel/bookings/decide", {"id": desk["id"], "accept": True})
+code, body = post("/api/hotel/bookings/paid", {"id": desk["id"]})
+check("Phone booking marked paid at the desk", body.get("ok") and desk.get("paid_at_desk"), body.get("error", ""))
+code, body = post("/api/hotel/bookings/paid", {"id": desk["id"]})
+check("Can't mark paid at desk twice", code == 400)
+code, body = post("/api/hotel/bookings/paid", {"id": hb2})
+check("Online bookings aren't paid at the desk", code == 400)
+room_no = next(r["number"] for r in st.hotel_rooms if r["status"] == "available")
+post("/api/hotel/rooms/status", {"number": room_no, "status": "booked"})
+code, body = post("/api/hotel/rooms/status", {"number": room_no, "status": "available"})
+check("Walk-in check-out warns when not paid", "not marked as received" in body.get("message", ""))
+post("/api/hotel/rooms/status", {"number": room_no, "status": "booked"})
+code, body = post("/api/hotel/rooms/paid", {"number": room_no})
+check("Walk-in room marked paid at the desk", body.get("ok"))
+code, body = post("/api/hotel/rooms/status", {"number": room_no, "status": "available"})
+check("Check-out confirms it was paid", "Paid at the desk" in body.get("message", "")
+      and not st.find_room(room_no).get("paid_at_desk"))
+code, body = post("/api/hotel/rooms/paid", {"number": room_no})
+check("Free room can't be marked paid", code == 400)
+post("/api/reset", {})
 
 # ---------------------------------------------------------------------------
 print("\n== Offline mode ==")

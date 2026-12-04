@@ -66,16 +66,22 @@
   </div>
   <ol class="booking-list">
     {% for b in bookings %}
-    <li class="booking {{ b.status|lower }}{{ ' new' if b.id == state.booking_notification_id }}" data-booking="{{ b.id }}">
+    <li class="booking {{ b.status|lower|replace(' ', '-') }}{{ ' new' if b.id == state.booking_notification_id }}" data-booking="{{ b.id }}">
       <div class="bk-main">
         <b>{{ b.name }}</b> · {{ b.party }} {{ 'person' if b.party == 1 else 'people' }}
-        <span class="status-chip {{ b.status|lower }}">{{ b.status }}</span><br>
+        <span class="status-chip {{ b.status|lower|replace(' ', '-') }}">{{ b.status }}</span><br>
         <a href="tel:{{ b.phone|replace(' ', '')|replace('-', '') }}" class="tel-link">{{ b.phone }}</a>
         · <b>{{ b.time_text }}</b>{% if not b.is_today %} · {{ b.date|nice_date('%a %d %b') }}{% endif %}
         <small class="muted"> · via {{ b.source }}</small>
         {% if b.outside_hours %}<br><small class="warn">⚠ Outside opening hours ({{ b.day_name }}: {{ b.day_hours }})</small>{% endif %}
       </div>
-      {% if b.status == 'Pending' %}
+      {% if b.status == 'Cancel requested' %}
+      <div class="bk-actions">
+        <small class="muted">Guest removed this from their trip (was {{ b.cancel_prev|lower }}).</small>
+        <button type="button" class="btn tiny primary" data-booking-cancel="{{ b.id }}" data-approve="1" aria-label="Approve cancellation for {{ b.name }}">Approve cancellation</button>
+        <button type="button" class="btn tiny ghost" data-booking-cancel="{{ b.id }}" data-approve="0" aria-label="Keep {{ b.name }}'s booking">Keep booking</button>
+      </div>
+      {% elif b.status == 'Pending' %}
       <div class="bk-actions">
         <button type="button" class="btn tiny primary" data-booking-status="Confirmed" data-id="{{ b.id }}" aria-label="Confirm {{ b.name }}">Confirm</button>
         <button type="button" class="btn tiny ghost danger" data-booking-status="Declined" data-id="{{ b.id }}" aria-label="Decline {{ b.name }}">Decline</button>
@@ -109,6 +115,7 @@
   <li><b>Edit</b> next to Op Hours opens the day-by-day editor. Try setting Monday–Wednesday at once with <i>Set several days</i>.</li>
   <li>Cancelled orders are struck through with a red status.</li>
   <li><b>Promote</b> (or <b>Promo</b> on one dish) boosts dishes to travellers for 1–14 days.</li>
+  <li>A traveller who un-ticks Karachi and removes their table booking shows up as <b>Cancel requested</b>: <b>Approve cancellation</b> or <b>Keep booking</b>. The traveller is told either way.</li>
   <li><b>Confirm all bookings</b> confirms every pending booking. The 8am booking is flagged because Thursday opens at 9am.</li>
   <li>Use <b>Preview as traveller</b>, then <b>Book table</b> on Ali's Kitchen, and come back: the new booking is here and the alert appears in Menu Mgmt.</li>
   <li><b>Guest Reviews</b>: tap a star bar or trip type to filter, <b>Reply</b> to answer publicly. Low ratings without a reply are flagged. Travellers see your reply under the review in Search → Dining.</li>

@@ -32,14 +32,14 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 
 ## Traveller
 
-| Screen | URL | From |
-|--------|-----|------|
-| View 2 · Minimalist (default home) | `/minimal` | Sketch "View 2: Customer Minimalist" |
-| View 1 · Mega | `/mega` | Sketch "View 1: Customer Mega View" |
-| Search results: Fares · Stays · Dining · Sights | `/results` | PRD FR2, FR3, FR4, FR8, FR10 |
-| Itinerary | `/itinerary` | Sketch "Itinerary View – Customer" |
-| Read-only shared itinerary | `/share/<token>` | PRD FR5 |
-| Flow diagrams | `/flows` | `INTERACTIONS.md` |
+| Screen                                             | URL                | From                                 |
+| -------------------------------------------------- | ------------------ | ------------------------------------ |
+| View 2 · Minimalist (default home)                | `/minimal`       | Sketch "View 2: Customer Minimalist" |
+| View 1 · Mega                                     | `/mega`          | Sketch "View 1: Customer Mega View"  |
+| Search results: Fares · Stays · Dining · Sights | `/results`       | PRD FR2, FR3, FR4, FR8, FR10         |
+| Itinerary                                          | `/itinerary`     | Sketch "Itinerary View – Customer"  |
+| Read-only shared itinerary                         | `/share/<token>` | PRD FR5                              |
+| Flow diagrams                                      | `/flows`         | `INTERACTIONS.md`                  |
 
 ### Two home layouts
 
@@ -52,7 +52,15 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 </table>
 
 - **Trip inputs:** dates, From / To (searchable preset list, Google Maps preview), adults and children under 10, and an optional budget.
-- **Trending Destinations:** landmark cards ranked live by a recommender, each with a short reason such as *Peak season pick*. Tap a card to fill **To**; tap **+** to add it to the itinerary.
+- **Trending Destinations:** landmark cards ranked live by a recommender, each with a short reason such as *Peak season pick*. Tap a card to fill **To**; tap **+** to add it to the itinerary (on both Minimalist and Mega), and tap the ✓ again to remove it.
+- **Un-ticking a destination** always asks first. A sheet lists what's planned there (a stay, a booking, sights, events, notes, or "nothing else") and offers three choices:
+
+  - **Remove** (or **Remove & request cancellation** when there's a hotel or restaurant booking): everything planned there goes. Each live booking is sent to its owner as a cancellation request and stays in the itinerary as *Cancellation requested* until they answer.
+  - **Edit booking instead** (**Edit in itinerary instead** when nothing is booked): opens the itinerary in Edit mode at that stop, and nothing changes.
+  - **Keep *city***: closes the sheet, and nothing changes.
+
+  In the itinerary's Edit mode, the block's trash icon opens the same sheet (Remove / Keep), and ✕ on a booked table sends the restaurant a cancellation request instead of deleting it. Everything else in Edit mode works as before.
+- **Payments (mock):** pre-booking and the hotel confirming are free. The only charge is a cancellation fee the hotel may set when approving a cancellation. It appears under **Payments** at the top of the itinerary with a **Pay** button (mock card, JazzCash or Easypaisa; no real money and no external API). Paid fees get a receipt number and are not refunded.
 - **Utility panel:** Profile, Change Password, Share, Google Calendar `[12]` and Invite.
 
 ### Accessibility mode
@@ -93,10 +101,10 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 
 ## Restaurant Owner · Ali's Kitchen, Karachi
 
-| Screen | URL | From |
-|--------|-----|------|
-| Clean Restaurant Dashboard | `/restaurant` | Sketch "Clean Restaurant" |
-| Menu Management | `/restaurant/menu` | Sketch "Menu Mgmt" |
+| Screen                     | URL                  | From                      |
+| -------------------------- | -------------------- | ------------------------- |
+| Clean Restaurant Dashboard | `/restaurant`      | Sketch "Clean Restaurant" |
+| Menu Management            | `/restaurant/menu` | Sketch "Menu Mgmt"        |
 
 <table>
   <tr>
@@ -121,8 +129,8 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 
 ## Hotel Owner · Margalla View Hotel, Islamabad
 
-| Screen | URL | From |
-|--------|-----|------|
+| Screen                                                      | URL        | From                           |
+| ----------------------------------------------------------- | ---------- | ------------------------------ |
 | Hotel Owner Dashboard (Dashboard · Rooms · Calendar tabs) | `/hotel` | Sketch "Hotel Owner Dashboard" |
 
 <table>
@@ -133,7 +141,9 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 </table>
 
 - **Real-Time Occupancy:** shown overall (e.g. *79% · 19 of 24 rooms*) and per room type.
-- **Incoming Booking Alerts:** accept ✓, decline ✕ or **View** each one. The bell shows how many are pending.
+- **Incoming Booking Alerts:** accept ✓, decline ✕ or **View** each one. The bell shows how many are pending, including cancellation requests.
+- **Cancellation requests:** **Approve cancellation…** offers **No charge**, **Full charge** (the whole stay) or a **Custom fee** (PKR 1 up to the stay total); **Keep booking** leaves it as it was. The guest pays any fee in the app.
+- **Desk payments:** walk-in and phone guests pay at the hotel (cash or cheque). Use **Mark paid at desk** on a phone booking (*view all* or **View**) or on a walk-in room; check-out says whether the walk-in paid.
 - **Daily Rates Controls:** pick any date up to 6 months ahead, adjust with −/+ PKR 500 or type a rate, then **Apply Rates** or **Reset**.
 - **Room Status:** switch a free room ON or OFF. Tap a room for walk-in, check-out or maintenance.
 - **Calendar tab:** arrivals and rates month by month.
@@ -145,14 +155,17 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 
 All three roles share one session, so the whole story can be shown in one browser:
 
-| Traveller does | Owner sees | Traveller then sees |
-|----------------|------------|---------------------|
-| **Pre-book** Margalla View Hotel (Search → Stays) | Incoming Booking Alert, bell +1, room *Held* | Itinerary: **Awaiting hotel** |
-| | Owner taps ✓ or ✕ | **Confirmed by hotel** / **Declined by hotel**, plus an update banner |
-| **Book table** at Ali's Kitchen (Search → Dining) | New booking in Current Bookings + live alert | Itinerary: **Awaiting restaurant** |
-| | Owner confirms or declines | **Confirmed by restaurant** / **Declined by restaurant**, plus an update banner |
-| Browses Dining in Karachi | Owner's promotions, offers, prices, sold-out dishes and opening hours | Shown on Ali's Kitchen's card |
-| Browses Stays in Islamabad | Owner's Daily Rates and Room Status | *Live rate* and *N rooms left* on Margalla View Hotel |
+| Traveller does                                                                   | Owner sees                                                                                                            | Traveller then sees                                                                         |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **Pre-book** Margalla View Hotel (Search → Stays)                         | Incoming Booking Alert, bell +1, room *Held*                                                                        | Itinerary: **Awaiting hotel**                                                         |
+|                                                                                  | Owner taps ✓ or ✕                                                                                                   | **Confirmed by hotel** / **Declined by hotel**, plus an update banner           |
+| **Book table** at Ali's Kitchen (Search → Dining)                         | New booking in Current Bookings + live alert                                                                          | Itinerary: **Awaiting restaurant**                                                    |
+|                                                                                  | Owner confirms or declines                                                                                            | **Confirmed by restaurant** / **Declined by restaurant**, plus an update banner |
+| Un-ticks Islamabad (or Karachi), or deletes its block, and taps **Remove & request cancellation** | Booking shows **Cancel requested** with **Approve cancellation** / **Keep booking** (hotel bell +1) | Itinerary: **Cancellation requested**                                                 |
+|                                                                                  | Owner approves (hotel: no charge, full charge or custom fee)                                                          | Booking removed from the itinerary (room released), plus an update banner; a fee shows under **Payments** with **Pay** |
+|                                                                                  | Owner keeps the booking                                                                                               | Back to **Confirmed by hotel / restaurant**, plus an update banner                    |
+| Browses Dining in Karachi                                                        | Owner's promotions, offers, prices, sold-out dishes and opening hours                                                 | Shown on Ali's Kitchen's card                                                               |
+| Browses Stays in Islamabad                                                       | Owner's Daily Rates and Room Status                                                                                   | *Live rate* and *N rooms left* on Margalla View Hotel                                   |
 
 Use **Preview as traveller** on either owner side to jump straight to the matching search results.
 
@@ -176,18 +189,19 @@ Weights are 0.5 / 0.5 / 0 with no history and 0.35 / 0.35 / 0.30 once you have s
 
 The **Match score** for each stay is made of:
 
-| Weight | Signal |
-|--------|--------|
-| 30% | Guest rating |
-| 25% | Distance to the spots you care about: the spot you filter by, else the sights on your itinerary for that city, else the stay's nearest spot |
-| 20% | Value for money vs the city's typical price |
-| 15% | Fit for your party (families, couples, solo, groups) |
-| 10% | What travellers like you say in reviews |
+| Weight | Signal                                                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 30%    | Guest rating                                                                                                                                |
+| 25%    | Distance to the spots you care about: the spot you filter by, else the sights on your itinerary for that city, else the stay's nearest spot |
+| 20%    | Value for money vs the city's typical price                                                                                                 |
+| 15%    | Fit for your party (families, couples, solo, groups)                                                                                        |
+| 10%    | What travellers like you say in reviews                                                                                                     |
 
 - Camping is shown but never ranked first for children under 10, and a sold-out partner hotel is never a top pick.
 - Each card lists up to two reasons, any caveats, and the full breakdown under *why?*.
 
 **Reviews:**
+
 - Each listing keeps its platform rating and total count.
 - A few written reviews per listing are generated from phrase pools in `mock_data.py`. Margalla View Hotel and Ali's Kitchen have hand-written ones.
 - A review you write is blended into the live rating, so card stars, the min-rating filter and the Match % all update.
@@ -222,23 +236,24 @@ flowchart LR
 TravelCompanion/
 ├── app.py                 Traveller routes + JSON endpoints; registers the owner blueprints
 ├── helpers.py             Session + JSON helpers shared by app.py and the blueprints
-├── state.py               TripState (server-side session state): traveller, restaurant and hotel operations
+├── state.py               TripState (server-side session state): traveller, restaurant and hotel operations,
+│                          tick / untick, cancellation requests, mock payments
 ├── services.py            Fares, dining/sight filters, validation, booking window, Google Calendar + .ics
 ├── stay_service.py        FR3 Match score + top picks, FR4 filters incl. distance to any tourist spot
 ├── reviews.py             Reviews for stays + restaurants: summaries, sample reviews, write / reply / helpful
 ├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
-├── hotel_service.py       Daily rates, occupancy, room availability, traveller summary
+├── hotel_service.py       Daily rates, occupancy, room availability (incl. rooms held by a cancellation request)
 ├── recommender.py         Hybrid recommender for the Trending Destinations cards (numpy)
 ├── mock_data.py           Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
 ├── views/
-│   ├── restaurant_dashboard.py   Clean Restaurant Dashboard + hours, bookings, promote, Book table
+│   ├── restaurant_dashboard.py   Clean Restaurant Dashboard + hours, bookings, cancellation requests, promote, Book table
 │   ├── restaurant_menu.py        Menu Management + inline/bulk prices, availability, offers, alert
-│   ├── hotel_dashboard.py        Hotel Owner Dashboard + rates, booking alerts, room status
+│   ├── hotel_dashboard.py        Hotel Owner Dashboard + rates, booking alerts, cancellations + fees, desk payments, room status
 │   └── owner_context.py          Template data shared by both restaurant screens
 ├── templates/
 │   ├── base.html                 Phone frame, prototype bar, screen-reader bar, bottom nav, toasts, updates
 │   ├── _macros.html              Icons, landmark illustrations, destination card, trip form, why-panel
-│   ├── _modals.html              Profile, Password, Share, Calendar [12], Invite, City picker, Map, Reviews
+│   ├── _modals.html              Profile, Password, Share, Calendar [12], Invite, Remove destination, City picker, Map, Reviews
 │   ├── _reviews.html             Reviews block (traveller sheet + owner Guest Reviews card)
 │   ├── mega.html · minimal.html · results.html · itinerary.html · shared.html · flows.html
 │   ├── _itinerary_body.html      Blocks, leg pills and calendar grid (shared with the read-only view)
@@ -259,10 +274,12 @@ TravelCompanion/
 
 `state.py` keeps one `TripState` per browser session in server memory. All three roles share it, so the links between them can be shown in one browser.
 
-- **Traveller:** `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `max_budget_pkr`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`.
+- **Traveller:** `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `max_budget_pkr`, `saved_itinerary`, `payments`, `accessibility_mode`, `sidebar_open`, `selected_date`. A block ticked from a Trending card carries `trending` (the card ids) and `quick_add` (what the + itself added).
 - **Restaurant:** `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `menu_items`, `popular_dishes`, `active_offers`, `active_promotions`, `booking_notification_visible`.
 - **Hotel:** `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`.
 - **Shared:** `active_role`, `traveller_updates`, `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `share_token`.
+
+**Booking statuses.** Hotel bookings and restaurant tables go *Pending* → *Confirmed* / *Declined*. When the traveller removes a booked destination they become *Cancel requested* (the previous status is kept in `cancel_prev`, and a hotel room stays held), then *Cancelled* if the owner approves or back to the previous status if the owner keeps it. A hotel cancellation may set `cancel_fee`, which adds a *Due* entry to `payments`; paying it (mock) marks it *Paid* with a receipt. Walk-in rooms and phone bookings use `paid_at_desk`.
 
 Every button calls a JSON endpoint. The endpoint changes the `TripState` and returns the new values, and the page updates in place. Layout-heavy changes, such as edit mode or deleting a block, reload the page and keep the scroll position. Restarting the server clears all sessions; in production a database would replace the in-memory store.
 
@@ -270,32 +287,34 @@ Every button calls a JSON endpoint. The endpoint changes the `TripState` and ret
 
 ## Requirement coverage
 
-| PRD item | Where |
-|----------|-------|
-| FR1 Location & destination selection | Trip form (preset list, Q picker, pin + Google Maps, landmark cards) |
-| Multiple destinations (2–3) | **Trip plan**: To + up to 3 more stops with nights each; stop switcher in Search with one-way leg fares, stays, food and sights per stop; the itinerary syncs a block per stop and per leg |
-| FR2 Two-way fares in PKR | Search → Fares (flight / bus / train / private car, child discount) |
-| FR3 Stay recommendations | Search → Stays: *Recommended for you* + Match % with reasons and a breakdown |
-| FR4 Filter by price, nearest tourist spot, rating | Price slider, min rating (live, incl. new reviews), type, distance to **any** tourist spot (*Within 1/3/5/10 km*) |
-| Reviews of stays & restaurants | Rating bars, aspect scores, filters, sort, Helpful, write / delete your own; owners reply from **Guest Reviews** |
-| FR5 Calendar, invite, collaboration | `[12]` Google Calendar links + `.ics`, Share link, Invite |
-| FR6 Party size | Adults + Children (under 10) |
-| FR7 Date filtering | Start / return dates, itinerary calendar grid |
-| FR8 Sightseeing with reviews | Search → Sights, itinerary Sightseeing tags |
-| FR9 Authentication / guest | Profile, sign out to guest, Change Password |
-| FR10 Dining discovery | Search → Dining |
-| NFR4 Offline | Offline view badges (localStorage cache) + *Simulate offline* |
-| NFR6 Landmark visuals | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill |
-| NFR8 Extensibility | Add a city to `mock_data.py` and it appears everywhere |
-| Booking window (6 months ahead) | One setting, `BOOKING_WINDOW_MONTHS` in `services.py`, used by hotel rates, Calendar, Pre-book and Book table |
-| Restaurant: show / update timings | Op Hours editor (day by day or ranges) |
-| Restaurant: share / update menu | Inline prices, per-item and menu-level Change Price, availability, More |
-| Restaurant: see / promote popular dishes | Popular Dishes + Promote, Release Offer |
-| Hotel: real-time status, avoid overbooking | Room Status switches, Daily Rates, occupancy, room held on request |
-| Hotel: notifications for new bookings | Bell + Incoming Booking Alerts (accept / decline / view) |
-| Traveller: hear back from owners | *Awaiting* → *Confirmed / Declined by hotel or restaurant* + update banner |
+| PRD item                                          | Where                                                                                                                                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| FR1 Location & destination selection              | Trip form (preset list, Q picker, pin + Google Maps, landmark cards)                                                                                                                             |
+| Multiple destinations (2–3)                      | **Trip plan**: To + up to 3 more stops with nights each; stop switcher in Search with one-way leg fares, stays, food and sights per stop; the itinerary syncs a block per stop and per leg |
+| FR2 Two-way fares in PKR                          | Search → Fares (flight / bus / train / private car, child discount)                                                                                                                             |
+| FR3 Stay recommendations                          | Search → Stays: *Recommended for you* + Match % with reasons and a breakdown                                                                                                                  |
+| FR4 Filter by price, nearest tourist spot, rating | Price slider, min rating (live, incl. new reviews), type, distance to **any** tourist spot (*Within 1/3/5/10 km*)                                                                        |
+| Reviews of stays & restaurants                    | Rating bars, aspect scores, filters, sort, Helpful, write / delete your own; owners reply from **Guest Reviews**                                                                           |
+| FR5 Calendar, invite, collaboration               | `[12]` Google Calendar links + `.ics`, Share link, Invite                                                                                                                                    |
+| FR6 Party size                                    | Adults + Children (under 10)                                                                                                                                                                     |
+| FR7 Date filtering                                | Start / return dates, itinerary calendar grid                                                                                                                                                    |
+| FR8 Sightseeing with reviews                      | Search → Sights, itinerary Sightseeing tags                                                                                                                                                     |
+| FR9 Authentication / guest                        | Profile, sign out to guest, Change Password                                                                                                                                                      |
+| FR10 Dining discovery                             | Search → Dining                                                                                                                                                                                 |
+| NFR4 Offline                                      | Offline view badges (localStorage cache) + *Simulate offline*                                                                                                                                  |
+| NFR6 Landmark visuals                             | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill                                                                                                                      |
+| NFR8 Extensibility                                | Add a city to `mock_data.py` and it appears everywhere                                                                                                                                         |
+| Booking window (6 months ahead)                   | One setting, `BOOKING_WINDOW_MONTHS` in `services.py`, used by hotel rates, Calendar, Pre-book and Book table                                                                                |
+| Restaurant: show / update timings                 | Op Hours editor (day by day or ranges)                                                                                                                                                           |
+| Restaurant: share / update menu                   | Inline prices, per-item and menu-level Change Price, availability, More                                                                                                                          |
+| Restaurant: see / promote popular dishes          | Popular Dishes + Promote, Release Offer                                                                                                                                                          |
+| Hotel: real-time status, avoid overbooking        | Room Status switches, Daily Rates, occupancy, room held on request                                                                                                                               |
+| Hotel: notifications for new bookings             | Bell + Incoming Booking Alerts (accept / decline / view)                                                                                                                                         |
+| Traveller: hear back from owners                  | *Awaiting* → *Confirmed / Declined by hotel or restaurant* + update banner                                                                                                                  |
+| Remove a destination / cancel a booking           | Un-tick a card or delete a block: Remove / Edit booking instead / Keep sheet; live bookings become cancellation requests the owner approves or keeps                                        |
+| Cancellation fee + payment                        | Hotel approves with no charge, full charge or custom fee; traveller pays in **Payments** (mock, non-refundable); walk-in / phone guests marked *paid at desk*                                |
 
-Out of scope by design: Admin screens, real payments, real accounts.
+Out of scope by design: Admin screens, real payments (a mock **Pay** button stands in, with no external API), real accounts.
 
 ---
 
@@ -306,6 +325,7 @@ python check_app.py
 ```
 
 It runs end-to-end checks with Flask's test client, so no server or port is needed. It covers:
+
 - every page loading,
 - trip inputs and validation,
 - the itinerary,
@@ -314,6 +334,8 @@ It runs end-to-end checks with Flask's test client, so no server or port is need
 - stay recommendations and reviews,
 - multi-stop trips,
 - owner answers reaching the traveller,
+- un-ticking and deleting destinations with bookings (cancellation requests, owner approve / keep),
+- cancellation fees, mock payments and desk payments,
 - offline mode.
 
 Each line prints PASS or FAIL, and the last line gives the total.
@@ -331,4 +353,7 @@ Each line prints PASS or FAIL, and the last line gives the total.
 - **Row tick boxes** in Menu Mgmt select rows for Change Price / Promote / Release Offer; each row also has its own Available switch.
 - **Fish Fry, Steamy Kebab, Cold drink and Shake** (from Popular Dishes and Recent Orders) sit behind **More**, so order bills add up from menu prices.
 - **Hotel rates** are in PKR (the sketch shows $), and booking dates are relative to today (sketch: Dec 3 and Dec 4–6). "Rm 12" on the sketch is read as Rm 112.
+- **Payments** are mock and hotel-only. Pre-booking and the hotel confirming charge nothing; the only charge is a cancellation fee the hotel chooses when approving (none, the full stay, or a custom amount up to the stay total). Paid fees are not refunded. Restaurant tables are never charged.
+- **Walk-in and phone guests** pay at the hotel desk (cash or cheque), so the owner records it with **Mark paid at desk**; only online guests use the in-app **Pay** button.
+- **Un-ticking a card always asks first**, even when only the + is in that stop, so nothing is removed by a stray tap.
 - **Recommender activity** is synthetic: 45 days of sample events that follow the current season, kept in memory.

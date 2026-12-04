@@ -30,6 +30,30 @@
     if (res.ok) reload(res.message);
   }
 
+  async function decideCancel(btn) {
+    const res = await api("/api/hotel/bookings/cancellation", { id: btn.dataset.hotelCancel, approve: btn.dataset.approve === "1" });
+    if (res.ok) reload(res.message);
+  }
+
+  function openCancelSheet(id) {
+    const b = H.bookings.find((x) => x.id === id);
+    if (!b) return;
+    const form = $("[data-hotel-cancel-form]");
+    form.reset();
+    form.booking_id.value = id;
+    form.fee.max = b.total;
+    $(".hc-fee", form).hidden = true;
+    $(".form-error", form).textContent = "";
+    $("#hcWho").textContent = `${b.guest} · Rm ${b.room} (${b.type_name}) · ${b.dates}, ${b.nights} night${b.nights === 1 ? "" : "s"}`;
+    $("#hcTotal").textContent = pkr(b.total);
+    openModal("hotel-cancel");
+  }
+
+  async function markPaid(id) {
+    const res = await api("/api/hotel/bookings/paid", { id });
+    if (res.ok) reload(res.message);
+  }
+
   function viewBooking(id) {
     const b = H.bookings.find((x) => x.id === id);
     if (!b) return;
@@ -37,9 +61,17 @@
       ["Guest", b.guest], ["Phone", b.phone], ["Room", `Rm ${b.room} (${b.type_name})`],
       ["Dates", `${b.dates} · ${b.nights} night${b.nights === 1 ? "" : "s"}`],
       ["Total", pkr(b.total)], ["Booked via", b.source], ["Status", b.status],
+      ["Payment", b.fee_text || (b.pays_at_desk ? (b.paid_at_desk ? "Paid at desk" : "Pays at the desk") : "Not charged (online pre-booking)")],
     ]);
     $$("#hbActions [data-hotel-decide]").forEach((x) => (x.dataset.hotelDecide = id));
     $("#hbActions").hidden = b.status !== "Pending";
+    $$("#hbCancelActions [data-hotel-cancel]").forEach((x) => (x.dataset.hotelCancel = id));
+    $("#hbCancelActions").hidden = b.status !== "Cancel requested";
+    $$("#hbCancelActions [data-hotel-cancel-open], #hbDeskActions [data-hotel-paid]").forEach((x) => {
+      if (x.hasAttribute("data-hotel-cancel-open")) x.dataset.hotelCancelOpen = id;
+      else x.dataset.hotelPaid = id;
+    });
+    $("#hbDeskActions").hidden = !(b.pays_at_desk && b.status === "Confirmed" && !b.paid_at_desk);
     openModal("hotel-booking");
   }
 
@@ -55,12 +87,14 @@
     const r = H.rooms.find((x) => x.number === number);
     if (!r) return;
     openRoom = r;
-    const guest = H.bookings.find((b) => b.room === number && b.status !== "Declined");
+    const guest = H.bookings.find((b) => b.room === number && !["Declined", "Cancelled"].includes(b.status));
     $("#ttlRoom").textContent = `Rm ${r.number} · ${r.type_name}`;
     dl($("#roomDetails"), [
       ["Status", r.status_text],
       ["Next booking", guest ? `${guest.guest} · ${guest.dates} (${guest.status})` : "None"],
+      ...(r.status === "booked" ? [["Walk-in payment", r.paid_at_desk ? "Paid at desk" : "Not paid yet (pays at the desk)"]] : []),
     ]);
+    $("[data-room-paid]").hidden = !(r.status === "booked" && !r.paid_at_desk);
     const occupied = ["booked", "booked_online", "held"].includes(r.status);
     $$("#roomActions [data-room-set]").forEach((b) => {
       const s = b.dataset.roomSet;
@@ -103,6 +137,9 @@
     const t = e.target;
     let el;
     if ((el = t.closest("[data-hotel-decide]"))) return decide(el);
+    if ((el = t.closest("[data-hotel-cancel]"))) return decideCancel(el);
+    if ((el = t.closest("[data-hotel-cancel-open]"))) return openCancelSheet(el.dataset.hotelCancelOpen);
+    if ((el = t.closest("[data-hotel-paid]"))) return markPaid(el.dataset.hotelPaid);
     if ((el = t.closest("[data-hotel-view]"))) return viewBooking(el.dataset.hotelView);
     if ((el = t.closest("[data-rate-step]"))) {
       const input = $(`.rate-input[name="${el.dataset.type}"]`);
@@ -119,7 +156,12 @@
     if ((el = t.closest("[data-room-open]"))) return viewRoom(Number(el.dataset.roomOpen));
     if ((el = t.closest("[data-room-set]")) && openRoom) {
       const checkout = el.hasAttribute("data-checkout");
-      return setRoom(openRoom.number, el.dataset.roomSet, checkout ? `Rm ${openRoom.number} checked out and available` : null);
+      return setRoom(openRoom.number, el.dataset.roomSet, null);   // server message says if a walk-in hadn't paid
+    }
+    if (t.closest("[data-room-paid]") && openRoom) {
+      const res = await api("/api/hotel/rooms/paid", { number: openRoom.number });
+      if (res.ok) reload(res.message);
+      return;
     }
     if ((el = t.closest("[data-room-filter]"))) {
       $$("[data-room-filter]").forEach((c) => {
@@ -160,7 +202,26 @@
     if (e.target.matches(".rate-input")) markDirty();
   });
 
+  // Cancellation charge: show the PKR box only for "Custom fee"
+  document.addEventListener("change", (e) => {
+    const form = e.target.closest("[data-hotel-cancel-form]");
+    if (!form || e.target.name !== "charge") return;
+    const custom = form.charge.value === "custom";
+    $(".hc-fee", form).hidden = !custom;
+    if (custom) form.fee.focus();
+  });
+
   document.addEventListener("submit", async (e) => {
+    const cancelForm = e.target.closest("[data-hotel-cancel-form]");
+    if (cancelForm) {
+      e.preventDefault();
+      const res = await api("/api/hotel/bookings/cancellation", {
+        id: cancelForm.booking_id.value, approve: true, charge: cancelForm.charge.value, fee: cancelForm.fee.value,
+      }, { quiet: true });
+      if (res.ok) return reload(res.message);
+      $(".form-error", cancelForm).textContent = res.error;
+      return;
+    }
     const form = e.target.closest('[data-hotel-form="rates"]');
     if (!form) return;
     e.preventDefault();

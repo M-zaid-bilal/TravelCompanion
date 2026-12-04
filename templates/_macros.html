@@ -150,7 +150,7 @@
 {# ---------------------------------------------------------------------------
    Destination (landmark) card
    - tapping the picture auto-fills To (keeps dates + party size)
-   - optional "+" quick-adds it to the itinerary
+   - optional "+" quick-adds it to the itinerary; tapping the ✓ again removes it
 --------------------------------------------------------------------------- #}
 {% macro dest_card(d, quick_add=False, extra=False) -%}
 {%- set added = d.id in state.quick_added_ids() -%}
@@ -165,7 +165,7 @@
   {% if quick_add %}
   <button type="button" class="quick-add{{ ' added' if added }}" data-quick-add="{{ d.id }}"
           aria-pressed="{{ 'true' if added else 'false' }}"
-          aria-label="{{ 'Already in itinerary: ' if added else 'Add to itinerary: ' }}{{ d.label }}">
+          aria-label="{{ 'In itinerary, tap to remove: ' if added else 'Add to itinerary: ' }}{{ d.label }}">
     <span class="qa-plus">{{ icon("plus") }}</span><span class="qa-check">{{ icon("check") }}</span>
   </button>
   {% endif %}

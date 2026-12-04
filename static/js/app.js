@@ -438,21 +438,119 @@
     toast(`To: ${res.to_name} (dates & people kept)`, { link: res.results_url, linkText: "See results" });
   }
 
-  async function quickAdd(btn) {
-    const res = await api("/api/itinerary/quick-add", { id: btn.dataset.quickAdd }, { quiet: true });
+  // "+" adds the destination; tapping the ✓ again (un-ticking) removes it.
+  function setQuickAdded(btn, added) {
+    btn.classList.toggle("added", added);
+    btn.setAttribute("aria-pressed", added ? "true" : "false");
+    const label = btn.getAttribute("aria-label").replace(/^(Add to itinerary|In itinerary, tap to remove): /, "");
+    btn.setAttribute("aria-label", (added ? "In itinerary, tap to remove: " : "Add to itinerary: ") + label);
+  }
+
+  // While the "Remove destination?" sheet is open: the card button and where Edit booking goes.
+  let pendingRemoval = null;
+
+  async function quickAdd(btn, { confirm = false } = {}) {
+    const id = btn.dataset.quickAdd;
+    const removing = btn.classList.contains("added");
+    const url = removing ? "/api/itinerary/quick-remove" : "/api/itinerary/quick-add";
+    const res = await api(url, removing ? { id, confirm } : { id }, { quiet: true });
     btn.classList.remove("pop");
     void btn.offsetWidth;
     btn.classList.add("pop");
+    const sameDest = $$(`[data-quick-add="${id}"]`);
+    if (res.ok && res.needs_confirm) return askBeforeRemoving(btn, res);
+    if (confirm) {
+      pendingRemoval = null;
+      closeModal();
+    }
     if (!res.ok) {
+      // The server answered but disagreed (e.g. itinerary edited in another tab): it was
+      // already added / already removed, so show that state.
+      if (res.count !== undefined) {
+        sameDest.forEach((b) => setQuickAdded(b, !removing));
+        setBadge(res.count);
+      }
       toast(res.error, { link: OTC.itineraryUrl, linkText: "Open" });
       return;
     }
-    btn.classList.add("added");
-    btn.setAttribute("aria-pressed", "true");
-    btn.setAttribute("aria-label", btn.getAttribute("aria-label").replace("Add to itinerary", "Already in itinerary"));
+    sameDest.forEach((b) => setQuickAdded(b, !removing));
     setBadge(res.count);
     toast(res.message, { link: OTC.itineraryUrl });
     rerank();
+  }
+
+  /* Un-ticking a destination that has more in it than the + added (stays, bookings,
+     sights, notes...): list it all and let the traveller choose
+     Remove / Edit booking instead / Keep <city>. Nothing changes until they choose. */
+  function askBeforeRemoving(btn, res, { blockId = null } = {}) {
+    const p = res.preview;
+    // From a card: { btn, editUrl }. From the itinerary trash icon: { blockId } (already in Edit mode).
+    pendingRemoval = blockId ? { blockId } : { btn, editUrl: res.edit_url };
+    const fill = (list, items) => {
+      list.innerHTML = "";
+      items.forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        list.append(li);
+      });
+    };
+    $("#ttlRemoveDest").textContent = `Remove ${p.title} from your trip?`;
+    $("#rdIntro").textContent = p.cancel.length || p.remove.length
+      ? `This is what's planned in ${p.title} (${p.dates}).` : `Nothing else is planned in ${p.title} (${p.dates}).`;
+    fill($("#rdCancelList"), p.cancel);
+    fill($("#rdRemoveList"), p.remove);
+    $("#rdCancel").hidden = !p.cancel.length;
+    $("#rdRemove").hidden = !p.remove.length;
+    $("#rdPlanStop").hidden = !p.plan_stop || Boolean(blockId);
+    $("[data-remove-dest-edit]").hidden = Boolean(blockId);
+    $("#rdConfirmLabel").textContent = p.cancel.length ? "Remove & request cancellation" : `Remove ${p.title}`;
+    $("[data-remove-dest-edit]").lastChild.textContent = p.cancel.length || p.remove.some((t) => t.startsWith("Stay:"))
+      ? " Edit booking instead" : " Edit in itinerary instead";
+    $("#rdKeep").textContent = `Keep ${p.title}`;
+    $("[data-remove-dest-confirm]").disabled = false;
+    openModal("remove-dest");
+    setTimeout(() => $("#rdKeep").focus(), 80);   // safest choice gets focus, not Remove
+  }
+
+  async function confirmRemoval(el) {
+    if (!pendingRemoval) return closeModal();
+    el.disabled = true;
+    if (pendingRemoval.blockId) {
+      const res = await api("/api/itinerary/block/remove", { block_id: pendingRemoval.blockId, confirm: true });
+      el.disabled = false;
+      if (res.ok) {
+        pendingRemoval = null;
+        reload(res.message);
+      }
+      return;
+    }
+    await quickAdd(pendingRemoval.btn, { confirm: true });
+    el.disabled = false;
+  }
+
+  // Trash icon in Edit mode: same Remove / Keep sheet, so bookings get a cancellation request too.
+  async function deleteBlock(el) {
+    const res = await api("/api/itinerary/block/remove", { block_id: el.dataset.blockRemove });
+    if (res.ok && res.needs_confirm) askBeforeRemoving(null, res, { blockId: el.dataset.blockRemove });
+  }
+
+  /* Mock payment for a hotel cancellation fee (no real money, no refunds). */
+  function openPay(el) {
+    const form = $("[data-pay-form]");
+    if (!form) return;
+    form.payment_id.value = el.dataset.pay;
+    $("#payWhat").textContent = `${el.dataset.payee} · ${el.dataset.what}`;
+    $("#payAmount").textContent = "PKR " + Number(el.dataset.amount).toLocaleString("en-US");
+    $(".form-error", form).textContent = "";
+    openModal("pay");
+  }
+
+  async function editInsteadOfRemoving() {
+    if (!pendingRemoval) return closeModal();
+    const { editUrl } = pendingRemoval;
+    pendingRemoval = null;
+    await api("/api/ui", { key: "edit_mode", value: true }, { quiet: true });
+    location.href = editUrl;
   }
 
   /* ------------------------------------------------------------------------
@@ -563,6 +661,17 @@
   };
 
   document.addEventListener("submit", async (e) => {
+    const payForm = e.target.closest("[data-pay-form]");
+    if (payForm) {
+      e.preventDefault();
+      const btn = payForm.querySelector("[type=submit]");
+      btn.disabled = true;
+      const res = await api("/api/payments/pay", { id: payForm.payment_id.value, method: payForm.method.value }, { quiet: true });
+      btn.disabled = false;
+      if (res.ok) return reload(res.message);
+      $(".form-error", payForm).textContent = res.error;
+      return;
+    }
     const form = e.target;
     if (form.matches("[data-form]")) {
       e.preventDefault();
@@ -855,6 +964,8 @@
     if (t.closest("[data-close]") || t.id === "scrim") return closeModal();
     if ((el = t.closest("[data-select-dest]"))) return selectDestination(el);
     if ((el = t.closest("[data-quick-add]"))) return quickAdd(el);
+    if ((el = t.closest("[data-remove-dest-confirm]"))) return confirmRemoval(el);
+    if (t.closest("[data-remove-dest-edit]")) return editInsteadOfRemoving();
     if ((el = t.closest("[data-toggle]")) && el.tagName !== "INPUT") return toggle(el);
     if (t.closest("[data-sidebar]")) return toggleSidebar();
     if ((el = t.closest("[data-more]"))) {
@@ -956,7 +1067,7 @@
       const res = await api("/api/itinerary/event/remove", { block_id: el.dataset.blockId, event_id: el.dataset.eventRemove });
       if (res.ok) {
         if (!$("#modal-day").hidden) sessionStorage.setItem("otc-reopen-day", $("#dayDate").value);
-        reload("Item removed");
+        reload(res.message || "Item removed");
       }
       return;
     }
@@ -970,11 +1081,8 @@
       if (res.ok) reload(`${el.dataset.diningRemove} removed`);
       return;
     }
-    if ((el = t.closest("[data-block-remove]"))) {
-      if (!confirm("Delete this whole block from the itinerary?")) return;
-      const res = await api("/api/itinerary/block/remove", { block_id: el.dataset.blockRemove });
-      if (res.ok) reload("Block deleted");
-    }
+    if ((el = t.closest("[data-block-remove]"))) return deleteBlock(el);
+    if ((el = t.closest("[data-pay]"))) return openPay(el);
   });
 
   // Checkbox toggles (offline simulation, speak aloud) fire on change
