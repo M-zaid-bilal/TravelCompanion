@@ -6,7 +6,7 @@ A working Python (Flask) web prototype of a travel app for Pakistan and South As
   <img src="docs/screenshots/hero.png" alt="Traveller home screen, Restaurant Owner dashboard and Hotel Owner dashboard side by side" width="900">
 </p>
 
-**Contents:** [Quick start](#quick-start) · [Traveller](#traveller) · [Restaurant Owner](#restaurant-owner--alis-kitchen-karachi) · [Hotel Owner](#hotel-owner--margalla-view-hotel-islamabad) · [How the roles connect](#how-the-roles-connect) · [Smart features](#smart-features) · [Architecture](#architecture) · [Requirement coverage](#requirement-coverage) · [Testing](#testing) · [Deployment notes](#deployment-notes) · [Assumptions](#assumptions)
+**Contents:** [Quick start](#quick-start) · [Traveller](#traveller) · [Restaurant Owner](#restaurant-owner--alis-kitchen-karachi) · [Hotel Owner](#hotel-owner--margalla-view-hotel-islamabad) · [How the roles connect](#how-the-roles-connect) · [Cancelling a booking](#cancelling-a-booking-step-by-step) · [Smart features](#smart-features) · [Architecture](#architecture) · [Requirement coverage](#requirement-coverage) · [Testing](#testing) · [Deployment notes](#deployment-notes) · [Assumptions](#assumptions)
 
 ---
 
@@ -168,6 +168,34 @@ All three roles share one session, so the whole story can be shown in one browse
 | Browses Stays in Islamabad                                                       | Owner's Daily Rates and Room Status                                                                                   | *Live rate* and *N rooms left* on Margalla View Hotel                                   |
 
 Use **Preview as traveller** on either owner side to jump straight to the matching search results.
+
+### Cancelling a booking, step by step
+
+The traveller un-ticks a destination that has a confirmed hotel booking, the hotel approves the cancellation with a fee, and the traveller pays it (mock payment, no real money).
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/remove_sheet.png" width="250" alt="Remove Islamabad from your trip? sheet listing the booking that needs the owner's approval"><br><b>1. Un-tick ✓</b>: the sheet lists what's planned and asks first</td>
+    <td align="center"><img src="docs/screenshots/cancel_requested.png" width="250" alt="Itinerary showing Cancellation requested on the hotel stay"><br><b>2. Traveller</b>: the stay waits as <i>Cancellation requested</i></td>
+    <td align="center"><img src="docs/screenshots/hotel_cancel_alert.png" width="250" alt="Hotel dashboard with a cancellation request in Incoming Booking Alerts"><br><b>3. Hotel owner</b>: the request arrives with the bell</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/approve_cancel.png" width="250" alt="Approve cancellation sheet with no charge, full charge or custom fee"><br><b>4. Approve</b>: no charge, full charge or a custom fee</td>
+    <td align="center"><img src="docs/screenshots/payments_due.png" width="250" alt="Itinerary Payments section with the fee due and a Pay button"><br><b>5. Traveller</b>: an update, and the fee under <b>Payments</b></td>
+    <td align="center"><img src="docs/screenshots/pay_sheet.png" width="250" alt="Pay cancellation fee sheet with card, JazzCash and Easypaisa options"><br><b>6. Pay</b>: card, JazzCash or Easypaisa (mock)</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/paid.png" width="250" alt="Payments section showing the fee paid with a receipt number"><br><b>7. Paid</b>: receipt number, non-refundable</td>
+    <td colspan="2">
+      <ul>
+        <li><b>Edit booking instead</b> or <b>Keep <i>city</i></b> on the first sheet changes nothing.</li>
+        <li>If the hotel taps <b>Keep booking</b>, the stay goes back to <i>Confirmed by hotel</i>.</li>
+        <li>Restaurant tables work the same way, without a fee: the owner taps <b>Approve cancellation</b> or <b>Keep booking</b> in Current Bookings.</li>
+        <li>Walk-in and phone guests pay at the desk instead: <b>Mark paid at desk</b> (cash or cheque).</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
 ---
 
