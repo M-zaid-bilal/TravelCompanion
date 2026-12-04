@@ -179,7 +179,7 @@ Weights: **cold start** (no history) 0.50 / 0.50 / 0; **with history** 0.35 / 0.
 | 11.1 | Trending cards                                       | Open Mega or Minimalist       | Cards are shown in ranked order per section. Minimalist shows the top 3 and **More** reveals the rest in ranked order; Mega shows all.                                                                                                                                 | NFR6, NFR8       |
 | 11.2 | Reason pill under each landmark                      | View                          | One honest reason: *Your departure city*, *Above your budget*, *In your plans*, *Matches your trip style*, *Often paired with …*, *Peak season pick*, *Top-rated for families*, *Trending this week*, *Off-peak, fewer crowds* or *Easy reach from …*. | Explainability   |
 | 11.3 | Dates / people / From                                | Change                        | `/api/recommendations` is called and the cards re-order in place with a short animation; pills update.                                                                                                                                                                     | FR6, FR7         |
-| 11.4 | **Budget** (new, optional)                     | Type a PKR amount or clear it | Saved as `max_budget_pkr` (PKR 5,000 – 10,000,000, blank = no limit). Destinations whose cheapest two-way fare for the party is above it drop and show *Above your budget*.                                                                                             | PRD assumption 7 |
+| 11.4 | **Trip budget** (optional) | Type a PKR amount or clear it | Saved as `max_budget_pkr` (PKR 5,000 – 10,000,000, blank = no limit): the whole trip for the whole group (travel + stays + food). Destinations whose cheapest two-way fare alone is above it drop and show *Above your budget*. Search and the Itinerary use it too (section 16). | Brief: budget |
 | 11.5 | **+** quick-add / card tap / search / pre-book | Tap                           | Logged as add / view / search / booking for both Trend (everyone) and UserSim (you). The first + switches from cold start to personalised.                                                                                                                                   | —               |
 | 11.6 | "Why this order?" panel (beside the phone)           | View                          | Rank, T, C, U and final score for every card, and whether you are in cold start.                                                                                                                                                                                             | —               |
 
@@ -234,6 +234,17 @@ Every stay and restaurant has a rating, a star breakdown, aspect scores (stays: 
 | 15.6 | Prototype bar · role links (demo mode) | Tap an owner link | Signs in as that demo owner and opens the page; the traveller links switch back to the guest or account you were before. *Preview as traveller* on an owner screen also switches back. | — |
 | 15.7 | Prototype bar · account | Tap **Sign in** / **Sign out** | Shows who is signed in and their role. Sign out returns to a fresh guest session. | FR9 |
 | 15.8 | Demo accounts box (demo mode) | Tap **Use** | Fills and submits the sign-in form with that demo account. Hidden when `OTC_DEMO=0`. | — |
+
+## 16. Trip budget (`budget.py`: Search results and Itinerary)
+
+| # | Element | Action | Result | PRD |
+|---|---------|--------|--------|-----|
+| 16.1 | Budget line above the result tabs | View | With a budget: *Trip budget PKR B · cheapest plan ≈ PKR T* (within, or how much over), green or red. Without: the estimated trip cost and a *Set a trip budget* link. | Brief: budget |
+| 16.2 | **Within budget only** chip | Tap | Keeps only the fares, stays and restaurants that fit (on every tab); each list says *N over budget hidden · show all*. Stay filters keep it on. Tap again to show all. | Brief: budget |
+| 16.3 | Fare / stay card | View | *Trip ≈ PKR X · within budget* (green) or *PKR Y over budget* (red): the whole-trip estimate if you pick this option. | Brief: budget |
+| 16.4 | Restaurant card | View | *Meal for your group ≈ PKR X* · fits your food budget / over the PKR Y per meal left (food money left after travel and stays, over the trip's meals). | Brief: budget |
+| 16.5 | **Recommended for you** (Stays) | View | Stays within budget first, then those that overshoot least, each with a *within / over budget* tag. With children under 10 a campsite is never the first pick; if only a campsite fits: *No hotel fits your budget; the closest is …*. | FR3, brief |
+| 16.6 | Itinerary · budget card | View | Planned total against the budget with a progress bar (*PKR … left* or *… over budget*), and one line per leg, stay and the food allowance, marked *your choice*, *cheapest option* or *estimate*. Updates when you add a fare or stay. | Brief: budget |
 
 ## Flow diagrams
 

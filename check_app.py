@@ -16,6 +16,9 @@ import tempfile
 
 # Use a throwaway database, so this never touches instance/travel.db.
 os.environ["OTC_DB"] = os.path.join(tempfile.mkdtemp(prefix="otc-check-"), "check.db")
+# This walkthrough resets the sample data between sections, which needs demo mode,
+# whatever OTC_DEMO says in .env (.env never overrides a variable that is already set).
+os.environ["OTC_DEMO"] = "1"
 
 import hotel_service as hs  # noqa: E402
 from app import app  # noqa: E402

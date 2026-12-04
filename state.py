@@ -485,6 +485,7 @@ class TripState:
         block["events"] = [{"id": new_id("e"), "date": block["start"], "time": option.get("depart", "09:00"),
                             "kind": "transit", "text": f"{option['carrier']} ({option['mode_label']}) {a['code']} → {b['code']}"}]
         block["notes"] = f"Estimated one-way total PKR {one_way_total:,} for the group."
+        block["fare_cost"] = one_way_total          # what this leg costs, for the trip budget (budget.py)
         return block
 
     def block_for_date(self, date_str):
@@ -841,7 +842,7 @@ class TripState:
         """Adds outbound + return transit blocks for a chosen fare option."""
         f_city, t_city = CITIES[self.from_city], CITIES[self.to_city]
         created = []
-        for when, a, b in ((self.start_date, f_city, t_city), (self.end_date, t_city, f_city)):
+        for i, (when, a, b) in enumerate(((self.start_date, f_city, t_city), (self.end_date, t_city, f_city))):
             block = {
                 "id": new_id("b"), "kind": "transit", "city": self.to_city,
                 "leg": f"{a['short']} - {b['short']}", "start": when, "end": when,
@@ -851,6 +852,8 @@ class TripState:
                 "sights": [], "dining": [], "offline": False, "source": "fare",
                 "notes": f"Estimated two-way total PKR {option['total']:,} for the group.",
             }
+            if i == 0:   # the two-way price is counted once, on the outbound block (budget.py)
+                block.update(fare_cost=option["total"], fare_leg=f"{self.from_city}>{self.to_city}")
             self.blocks.append(block)
             created.append(block)
         self._sort_blocks()

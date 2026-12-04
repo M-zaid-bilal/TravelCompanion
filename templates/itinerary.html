@@ -32,6 +32,27 @@
 </section>
 {% endif %}
 
+{# Trip budget vs the plan (budget.py): chosen fares / stays, else the cheapest, plus a food allowance #}
+{% set est = trip_estimate %}
+{% if est %}
+<section class="budget-card{{ ' over' if est.budget and not est.within }}" aria-labelledby="ttlBudget">
+  <h2 id="ttlBudget">{{ 'Trip budget' if est.budget else 'Estimated trip cost' }}</h2>
+  {% if est.budget %}
+  <p><b>{{ est.total|pkr }}</b> of {{ est.budget|pkr }} ·
+    {% if est.within %}<span class="fit ok" style="display:inline">{{ est.left|pkr }} left</span>
+    {% else %}<span class="fit over" style="display:inline">{{ (-est.left)|pkr }} over budget</span>{% endif %}</p>
+  <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ est.percent }}" aria-label="Budget used"><span style="width: {{ est.percent }}%"></span></div>
+  {% else %}
+  <p><b>≈ {{ est.total|pkr }}</b> for the group · <a href="{{ url_for(state.last_home) }}#inp-budget">set a trip budget</a></p>
+  {% endif %}
+  <ul>
+    {% for line in est.lines %}
+    <li><span>{{ line.what }} <small>· {{ {'chosen': 'your choice', 'cheapest': 'cheapest option', 'allowance': 'estimate', 'this option': 'this option'}[line.how] }}</small></span><b>{{ line.cost|pkr }}</b></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% with st=state, readonly=False %}{% include "_itinerary_body.html" %}{% endwith %}
 <p class="muted small center" id="cacheNote"></p>
 {% endblock %}

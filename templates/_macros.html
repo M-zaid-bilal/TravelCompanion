@@ -223,12 +223,12 @@
     </div>
   </div>
   <div class="field-row">
-    <label class="field-label" for="inp-budget">Budget</label>
+    <label class="field-label" for="inp-budget">Trip budget</label>
     <div class="budget-field" data-city-wrap="max_budget_pkr">
       <span class="muted">PKR</span>
       <input id="inp-budget" type="number" inputmode="numeric" min="5000" step="1000" data-trip-field="max_budget_pkr"
-             value="{{ state.max_budget_pkr or '' }}" placeholder="Optional: max two-way fare"
-             aria-label="Optional budget in PKR, the most you want to spend on two-way travel for your group">
+             value="{{ state.max_budget_pkr or '' }}" placeholder="Optional: travel + stay + food, whole group"
+             aria-label="Optional trip budget in PKR for the whole group: travel, stays and food">
     </div>
   </div>
   <p class="form-error" id="tripError" role="alert"></p>

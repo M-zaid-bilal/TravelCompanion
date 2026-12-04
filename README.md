@@ -87,7 +87,7 @@ Without them, **Continue with Google** is greyed out with a note saying it isn't
   </tr>
 </table>
 
-- **Trip inputs:** dates, From / To (searchable preset list, Google Maps preview), adults and children under 10, and an optional budget.
+- **Trip inputs:** dates, From / To (searchable preset list, Google Maps preview), adults and children under 10, and an optional **trip budget** (travel + stays + food for the whole group, in PKR).
 - **Trending Destinations:** landmark cards ranked live by a recommender, each with a short reason such as *Peak season pick*. Tap a card to fill **To**; tap **+** to add it to the itinerary (on both Minimalist and Mega), and tap the ✓ again to remove it.
 - **Un-ticking a destination** always asks first. A sheet lists what's planned there (a stay, a booking, sights, events, notes, or "nothing else") and offers three choices:
 
@@ -132,6 +132,14 @@ Without them, **Continue with Google** is greyed out with a note saying it isn't
 
 - **Trip plan:** a trip can have up to 3 more stops after **To**. Search has a stop switcher, and the itinerary keeps one block per stop and one travel block per leg.
 - **Itinerary:** location pills filter the legs, **Edit** changes notes, stops and events, and **Offline view** badges choose what is cached on the phone.
+- **Trip budget** (`budget.py`). The brief asks for options "displayed according to the budget", so the budget changes what Search shows:
+  - **Above the result tabs:** the budget, the cheapest plan's total, and whether it fits. **Within budget only** hides the options that don't fit and says how many it hid.
+  - **Each fare and stay** shows the trip total if you pick it: *Trip ≈ PKR 62,000 · within budget* or *PKR 9,000 over budget*.
+  - **Each restaurant** shows a meal for your group against the food money left after travel and stays.
+  - **Recommended for you** puts stays within budget first, then the ones that overshoot least. For a family it never recommends a campsite first, and it says when no hotel fits.
+  - **The Itinerary** shows a budget card: planned total against the budget with a bar, and each line marked *your choice*, *cheapest option* or *estimate*.
+
+  The estimate counts the fares and stays you've chosen, otherwise the cheapest, plus food at 2 meals a day at PKR 900 a person (children half). Stays need one room per two adults. Without a budget, Search and the Itinerary still show the estimated trip cost.
 - **One stay per stop, never replaced silently:** if a stop's stay has a live hotel booking, tapping **Save** or **Pre-book** on another stay first asks **Replace your Margalla View Hotel booking?** with **Replace & request cancellation** or **Keep Margalla View Hotel**. On Replace, the new stay takes the stop, and the old booking stays listed as *Replaced · … Cancellation requested* until the hotel answers. If the hotel keeps it, the stop shows both stays. Booking the same hotel twice is refused.
 
 ---
@@ -313,6 +321,7 @@ TravelCompanion/
 ├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
 ├── hotel_service.py       Daily rates, occupancy, room availability (incl. rooms held by a cancellation request)
 ├── recommender.py         Hybrid recommender for the Trending Destinations cards (numpy)
+├── budget.py              Trip budget: whole-trip estimate (travel + stays + food) and how each option fits
 ├── mock_data.py           Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
 ├── views/
 │   ├── auth.py                   Sign-in page, sign up / in / out, Google (Authlib), prototype-bar demo switch
@@ -375,6 +384,7 @@ Every button calls a JSON endpoint. The endpoint changes the `TripState` and ret
 | Multiple destinations (2–3)                      | **Trip plan**: To + up to 3 more stops with nights each; stop switcher in Search with one-way leg fares, stays, food and sights per stop; the itinerary syncs a block per stop and per leg |
 | FR2 Two-way fares in PKR                          | Search → Fares (flight / bus / train / private car, child discount)                                                                                                                             |
 | FR3 Stay recommendations                          | Search → Stays: *Recommended for you* + Match % with reasons and a breakdown                                                                                                                  |
+| Budget: options displayed accordingly (brief)     | Trip budget in the trip form; every fare, stay and restaurant shows whether it fits; *Within budget only*; Recommended stays prefer fits; Itinerary budget card                     |
 | FR4 Filter by price, nearest tourist spot, rating | Price slider, min rating (live, incl. new reviews), type, distance to **any** tourist spot (*Within 1/3/5/10 km*)                                                                        |
 | Reviews of stays & restaurants                    | Rating bars, aspect scores, filters, sort, Helpful, write / delete your own; owners reply from **Guest Reviews**                                                                           |
 | FR5 Calendar, invite, collaboration               | `[12]` Google Calendar links + `.ics`, Share link, Invite                                                                                                                                    |

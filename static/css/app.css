@@ -784,3 +784,21 @@ button.plan-end:hover, button.plan-end:focus-visible { color: var(--brand, #0b6e
 .auth-demo li { margin: .25em 0; }
 .proto-account { color: #cfe3d9; font-size: .85em; display: inline-flex; gap: .4rem; align-items: center; }
 .proto-account a.proto-btn { text-decoration: none; }
+
+/* Trip budget (budget.py): line above the result tabs, fit badges, itinerary card */
+.budget-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4em .6em;
+  background: #e3f4e6; border-radius: 10px; padding: .5em .7em; margin: .3em 0 .6em; font-size: .85em; }
+.budget-line.over { background: #fde3e0; }
+.budget-line .chip { font-size: .95em; }
+.fit { display: block; font-weight: 700; font-size: .72em; margin: .15em 0 .25em; }
+.fit.ok { color: var(--good); }
+.fit.over { color: var(--danger); }
+.budget-hidden { text-align: center; }
+.budget-card { margin: .6em 0; padding: .7em .8em; background: var(--card); border: 1.5px solid var(--line); border-radius: var(--radius); }
+.budget-card h2 { font-size: 1em; margin: 0 0 .35em; }
+.budget-card .bar { height: .6em; background: #eef2f0; border-radius: 99px; overflow: hidden; margin: .3em 0 .4em; }
+.budget-card .bar span { display: block; height: 100%; background: var(--green); }
+.budget-card.over .bar span { background: var(--danger); }
+.budget-card ul { list-style: none; margin: .4em 0 0; padding: 0; font-size: .82em; }
+.budget-card li { display: flex; justify-content: space-between; gap: .6em; padding: .2em 0; border-top: 1px solid var(--line); }
+.budget-card li small { color: var(--muted); }

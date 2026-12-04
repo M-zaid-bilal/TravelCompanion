@@ -22,6 +22,7 @@ import uuid
 
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 
+import budget
 import db
 import restaurant_service
 import reviews
@@ -278,7 +279,55 @@ def results():
             cuisines=services.cuisines(city),
             sights=services.sights_for(city),
         )
+        apply_budget(state, city, ctx)
     return render_template("results.html", **ctx)
+
+
+def apply_budget(state, city, ctx):
+    """Brief: options are displayed according to the budget. Each fare / stay shows the trip
+    total if you pick it; each restaurant shows its meal cost against the food money left.
+    ?fit=1 keeps only the options within budget (the others are counted, not lost)."""
+    ctx["trip_estimate"] = budget.estimate(state)
+    only_fit = request.args.get("fit") == "1" and state.max_budget_pkr is not None
+    args = request.args.to_dict()
+    ctx["fit_on"] = only_fit
+    ctx["fit_toggle_url"] = url_for("results", **{**{k: v for k, v in args.items() if k != "fit"},
+                                                  **({} if only_fit else {"fit": "1"})})
+    hidden = {"fares": 0, "stays": 0, "dining": 0}
+    for leg in ctx["fare_legs"]:
+        for option in leg["options"]:
+            option["fit"] = budget.fare_fit(state, leg["key"], option["total"])
+        if only_fit:
+            keep = [o for o in leg["options"] if o["fit"]["within"]]
+            hidden["fares"] += len(leg["options"]) - len(keep)
+            leg["options"] = keep
+    for stay in ctx["stays"]:
+        stay["fit"] = budget.stay_fit(state, city, stay["total"])
+    if state.max_budget_pkr is not None:
+        # 'Recommended for you' prefers stays within budget (only those with the filter on)
+        candidates = ctx["stays"]
+        if only_fit:   # within budget only; for a family that never makes a campsite the top pick
+            candidates = [s for s in candidates if s["fit"]["within"]
+                          and not (state.children_under_10 and s["type"] == "camping")]
+        ctx["found"]["picks"] = stay_service.top_picks(
+            candidates, state.children_under_10,
+            rank=lambda s: (0, 0) if s["fit"]["within"] else (1, s["fit"]["diff"]))   # fits first, then least over
+        family_camping = state.children_under_10 and all(
+            s["type"] == "camping" for s in ctx["stays"] if s["fit"]["within"])
+        nearest = min((s for s in ctx["stays"] if not s["fit"]["within"] and s["type"] != "camping"),
+                      key=lambda s: s["fit"]["diff"], default=None)
+        ctx["no_hotel_fits"] = nearest if (family_camping and nearest) else None
+    if only_fit:
+        keep = [s for s in ctx["stays"] if s["fit"]["within"]]
+        hidden["stays"] = len(ctx["stays"]) - len(keep)
+        ctx["stays"] = keep
+    for place in ctx["dining"]:
+        place["fit"] = budget.meal_fit(state, place["price_for_two"])
+    if only_fit:
+        keep = [d for d in ctx["dining"] if d["fit"]["within"]]
+        hidden["dining"] = len(ctx["dining"]) - len(keep)
+        ctx["dining"] = keep
+    ctx["budget_hidden"] = hidden
 
 
 def fare_legs(state, stop):
@@ -405,6 +454,7 @@ def itinerary_context(state):
         "sight_suggestions": sight_suggestions, "stays_lookup": stays,
         "saved_itinerary": state.saved_itinerary,
         "payments": state.payments, "pay_methods": PAY_METHODS,
+        "trip_estimate": budget.estimate(state),
     }
 
 

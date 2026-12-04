@@ -1,5 +1,13 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
+
+{# "Trip ≈ PKR 84,000 · within budget" under a fare or stay (budget.py) #}
+{% macro budget_fit(f) -%}
+{% if f %}<small class="fit {{ 'ok' if f.within else 'over' }}">Trip ≈ {{ f.total|pkr }} · {{ 'within budget' if f.within else (f.diff|pkr) ~ ' over budget' }}</small>{% endif %}
+{%- endmacro %}
+{% macro hidden_note(n, what) -%}
+{% if n %}<p class="muted small budget-hidden">{{ n }} {{ what }}{{ 's' if n != 1 }} over budget hidden · <a href="{{ fit_toggle_url }}">show all</a></p>{% endif %}
+{%- endmacro %}
 {% block title %}Search results{% endblock %}
 
 {% block screen %}
@@ -50,6 +58,18 @@
     </div>
   </div>
 {% else %}
+  {# Trip budget (brief: options are displayed according to the budget) #}
+  {% set est = trip_estimate %}
+  <div class="budget-line{{ ' over' if est and est.budget and not est.within }}" role="status">
+    {% if est and est.budget %}
+      <span>Trip budget <b>{{ est.budget|pkr }}</b> · cheapest plan ≈ <b>{{ est.total|pkr }}</b>
+        {{ '(within budget)' if est.within else '(' ~ (est.total - est.budget)|pkr ~ ' over)' }}</span>
+      <a class="chip{{ ' on' if fit_on }}" href="{{ fit_toggle_url }}" aria-pressed="{{ 'true' if fit_on else 'false' }}">{{ m.icon("check" if fit_on else "filter") }} Within budget only</a>
+    {% elif est %}
+      <span>Trip ≈ <b>{{ est.total|pkr }}</b> (cheapest travel + stay + food). <a href="{{ traveller_url(state.last_home) }}#inp-budget">Set a trip budget</a> to see what fits.</span>
+    {% endif %}
+  </div>
+
   <div class="tabs" role="tablist" aria-label="Result type">
     {% for key, label, ico in [("fares", "Fares", "plane"), ("stays", "Stays", "bed"), ("dining", "Dining", "food"), ("sights", "Sights", "camera")] %}
     <button role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}" aria-selected="{{ 'true' if tab == key else 'false' }}"
@@ -78,18 +98,21 @@
         </div>
         <div class="price-col">
           <b class="price">{{ f.total|pkr }}</b><small class="muted">total {{ 'one-way' if leg.one_way else 'two-way' }}</small>
+          {{ budget_fit(f.fit) }}
           <button class="btn small primary" data-add="fare" data-id="{{ f.id }}" data-leg="{{ leg.key if leg.one_way else '' }}">{{ m.icon("plus") }} Add</button>
         </div>
       </article>
       {% endfor %}
       {% endif %}
     {% endfor %}
+    {{ hidden_note(budget_hidden.fares, "fare") if budget_hidden }}
   </section>
 
   {# ---------------- FR3 / FR4: stay recommendations + filters ---------------- #}
   <section class="panel" role="tabpanel" id="panel-stays" aria-labelledby="tab-stays" {{ '' if tab == 'stays' else 'hidden' }}>
     <form class="filters" method="get" data-autosubmit aria-label="Filter stays">
       <input type="hidden" name="tab" value="stays">
+      {% if fit_on %}<input type="hidden" name="fit" value="1">{% endif %}
       <label>Sort by
         <select name="sort">{% for key, label in sorts.items() %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ label }}</option>{% endfor %}</select></label>
       <label>Type
@@ -111,17 +134,20 @@
     {% if prebook_error %}<p class="notice">{{ m.icon("calendar", "inline") }} {{ prebook_error }} You can still save stays to your itinerary.</p>{% endif %}
 
     {# FR3: top picks for this party and plan #}
-    {% if found.picks %}
+    {% if found.picks or no_hotel_fits %}
     <section class="picks" aria-labelledby="ttlPicks">
       <h3 id="ttlPicks">{{ m.icon("star", "inline") }} Recommended for you</h3>
       <small class="muted">For {{ state.adults }} adult{{ 's' if state.adults != 1 }}{% if state.children_under_10 %} + {{ state.children_under_10 }} child{{ 'ren' if state.children_under_10 != 1 }}{% endif %}
         {%- if found.spot %}, near {{ found.spot.name }}{% elif found.planned %}, near {{ found.planned|join(', ') }} on your plan{% endif %}</small>
       <ol>
+        {% if no_hotel_fits %}<li class="muted small budget-note">No hotel fits your budget for these dates; the closest is
+          <b>{{ no_hotel_fits.name }}</b>, {{ no_hotel_fits.fit.diff|pkr }} over.</li>{% endif %}
         {% for p in found.picks %}
         <li><a href="#stay-{{ p.id }}" data-scroll-to="stay-{{ p.id }}">
           <span class="match-badge" aria-label="{{ p.match }} percent match">{{ p.match }}%</span>
           <span class="grow"><b>{{ p.name }}</b><br><small class="muted">{{ p.reasons[0] if p.reasons else p.type|capitalize }}</small></span>
-          <span class="price-sm">{{ p.price|pkr }}<small>/night</small></span></a></li>
+          <span class="price-sm">{{ p.price|pkr }}<small>/night</small>
+            {% if p.fit %}<small class="fit {{ 'ok' if p.fit.within else 'over' }}">{{ 'within budget' if p.fit.within else 'over budget' }}</small>{% endif %}</span></a></li>
         {% endfor %}
       </ol>
     </section>
@@ -159,6 +185,7 @@
       <div class="price-col">
         <b class="price">{{ s.price|pkr }}</b><small class="muted">per night</small>
         <small>{{ s.total|pkr }} for {{ stop.nights or 1 }}n × {{ s.rooms }} room{{ 's' if s.rooms != 1 }}</small>
+        {{ budget_fit(s.fit) }}
         <button class="btn small ghost" data-add="stay" data-id="{{ s.id }}">{{ m.icon("plus") }} Save</button>
         <button class="btn small primary" data-add="stay" data-id="{{ s.id }}" data-prebook="1" {{ 'disabled' if prebook_error or (is_partner and hotel_live.sold_out) }}>Pre-book</button>
       </div>
@@ -167,6 +194,7 @@
     <p class="empty-inline">No stays match these filters. Try a higher price, a lower rating or a longer distance.
       <br><a href="{{ url_for('results', tab='stays') }}">Clear filters</a></p>
     {% endfor %}
+    {{ hidden_note(budget_hidden.stays, "stay") if budget_hidden }}
   </section>
 
   {# ---------------- FR10: dining with reviews ---------------- #}
@@ -205,6 +233,7 @@
       </div>
       <div class="price-col">
         <b class="price">{{ d.price_for_two|pkr }}</b><small class="muted">for two</small>
+        {% if d.fit %}<small class="fit {{ 'ok' if d.fit.within else 'over' }}">Meal for your group ≈ {{ d.fit.cost|pkr }} · {{ 'fits your food budget' if d.fit.within else 'over the ' ~ (d.fit.per_meal|pkr) ~ ' per meal left' }}</small>{% endif %}
         <button class="btn small primary" data-add="dining" data-id="{{ d.id }}">{{ m.icon("plus") }} Add</button>
         {% if is_partner %}<button class="btn small ghost" data-book-open>{{ m.icon("calendar") }} Book table</button>{% endif %}
       </div>
@@ -212,6 +241,7 @@
     {% else %}
     <p class="empty-inline">No restaurants listed here yet.</p>
     {% endfor %}
+    {{ hidden_note(budget_hidden.dining, "restaurant") if budget_hidden }}
   </section>
 
   {# ---------------- FR8: sightseeing with reviews ---------------- #}

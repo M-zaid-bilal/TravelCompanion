@@ -166,6 +166,24 @@ def score_stay(stay, ctx):
 # ---------------------------------------------------------------------------
 # FR3 + FR4 - search
 # ---------------------------------------------------------------------------
+def top_picks(stays, children, rank=None):
+    """
+    'Recommended for you': the best matches that aren't sold out. rank(stay) -> a sort key
+    that comes before the match score (e.g. within the trip budget first, then the smallest
+    overspend); with children under 10, camping always comes after the other stays.
+    The first pick is marked best_match.
+    """
+    def key(s):
+        return (1 if children and s["type"] == "camping" else 0,
+                rank(s) if rank else (), -s["match"], s["price"])
+    for s in stays:
+        s.pop("best_match", None)
+    picks = sorted((s for s in stays if not s.get("sold_out")), key=key)[:TOP_PICKS]
+    if picks:
+        picks[0]["best_match"] = True
+    return picks
+
+
 def search(state, city_id, sort="match", max_price=None, min_rating=0.0, stay_type="", spot_id="", max_km=None,
            overrides=None, nights=None):
     """
@@ -225,9 +243,7 @@ def search(state, city_id, sort="match", max_price=None, min_rating=0.0, stay_ty
         "reviews": lambda s: (camping_last(s), -s["reviews"], -s["rating"]),
     }
     shown.sort(key=keys.get(sort, keys["match"]))
-    picks = sorted((s for s in shown if not s.get("sold_out")), key=keys["match"])[:TOP_PICKS]
-    if picks:
-        picks[0]["best_match"] = True
+    picks = top_picks(shown, ctx["children"])
     return {
         "stays": shown, "picks": picks, "total": len(rows), "spot": spot, "spots": spot_choices(city_id),
         "planned": [p["name"] for p in planned], "party": party,
