@@ -1,154 +1,334 @@
-# Our Travel Companion v1.0.0 — Web Prototype
+# Our Travel Companion v1.0.0
 
-A working Python (Flask) prototype of the **Customer (Traveler)**, **Restaurant Owner (Vendor)** and **Hotel Owner** flows from the PRD, built from the hand-sketched wireframes.
+A working Python (Flask) web prototype of a travel app for Pakistan and South Asia, built from our PRD and hand-sketched wireframes. One app covers three roles that talk to each other: the **Traveller**, the **Restaurant Owner** and the **Hotel Owner**.
 
-### Customer (Traveler)
+<p align="center">
+  <img src="docs/screenshots/hero.png" alt="Traveller home screen, Restaurant Owner dashboard and Hotel Owner dashboard side by side" width="900">
+</p>
 
-| Screen                                            | URL                | Sketch                         |
-| ------------------------------------------------- | ------------------ | ------------------------------ |
-| View 1 · Customer Mega View                      | `/mega`          | "View 1: (Customer Mega View)" |
-| View 2 · Customer Minimalist View (default home) | `/minimal`       | "View 2: Customer Minimalist"  |
-| Interactive Search Results                        | `/results`       | PRD FR2, FR3, FR4, FR8, FR10   |
-| Customer Itinerary View                           | `/itinerary`     | "Itinerary View – Customer"   |
-| Read-only shared itinerary                        | `/share/<token>` | FR5 share                      |
-| Flow diagrams (Mermaid)                           | `/flows`         | —                             |
+**Contents:** [Quick start](#quick-start) · [Traveller](#traveller) · [Restaurant Owner](#restaurant-owner--alis-kitchen-karachi) · [Hotel Owner](#hotel-owner--margalla-view-hotel-islamabad) · [How the roles connect](#how-the-roles-connect) · [Smart features](#smart-features) · [Architecture](#architecture) · [Requirement coverage](#requirement-coverage) · [Testing](#testing) · [Deployment notes](#deployment-notes) · [Assumptions](#assumptions)
 
-### Restaurant Owner (Vendor) — Ali's Kitchen, Karachi
+---
 
-| Screen                     | URL                  | Sketch             |
-| -------------------------- | -------------------- | ------------------ |
-| Clean Restaurant Dashboard | `/restaurant`      | "Clean Restaurant" |
-| Menu Management            | `/restaurant/menu` | "Menu Mgmt"        |
-
-### Hotel Owner — Margalla View Hotel, Islamabad
-
-| Screen                                                    | URL        | Sketch                  |
-| --------------------------------------------------------- | ---------- | ----------------------- |
-| Hotel Owner Dashboard (Dashboard / Rooms / Calendar tabs) | `/hotel` | "Hotel Owner Dashboard" |
-
-The owner sides are linked to the traveller side: promotions, offers, menu prices and opening hours appear on Ali's Kitchen in Search → Dining, where travellers can **Book table**; live rates and rooms left appear on Margalla View Hotel in Search → Stays, where **Pre-book** sends an Incoming Booking Alert to the hotel owner. Switch roles from the prototype bar, or with *Traveller* in the owner bottom navigation.
-
-The app renders inside an Android 14–17 style phone frame on desktop and goes full-screen on a real phone. A prototype bar above the phone switches views, simulates offline mode and resets the data. A side panel lists what to try on each screen.
-
-## Run it
+## Quick start
 
 ```bash
-cd travel_companion
-python -m venv .venv
-# Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+git clone https://github.com/M-zaid-bilal/TravelCompanion.git
+cd TravelCompanion
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt    # Flask + numpy
 python app.py
 ```
 
-Open **http://127.0.0.1:5000**. It opens the side you used last (Minimalist view the first time).
-To use a different port: `PORT=8000 python app.py` (macOS/Linux) or `set PORT=8000 && python app.py` (Windows).
+Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.py` (Windows: `set PORT=8000 && python app.py`).
 
-Flask and numpy are required (numpy powers the recommender). Mermaid is bundled in `static/vendor/` so the flow diagrams work without internet. The Google Maps preview and calendar links need internet, because they open the real Google services.
+- On a desktop the app sits inside an Android-style phone frame; on a real phone it fills the screen.
+- The dark **prototype bar** above the phone switches between roles and views, simulates going offline, and resets the sample data.
+- The panel beside the phone lists what to try on each screen.
+- Prototype password for **Change Password**: `travel123`.
 
-Prototype password for **Change Password**: `travel123`.
+---
 
-## Project structure
+## Traveller
+
+| Screen | URL | From |
+|--------|-----|------|
+| View 2 · Minimalist (default home) | `/minimal` | Sketch "View 2: Customer Minimalist" |
+| View 1 · Mega | `/mega` | Sketch "View 1: Customer Mega View" |
+| Search results: Fares · Stays · Dining · Sights | `/results` | PRD FR2, FR3, FR4, FR8, FR10 |
+| Itinerary | `/itinerary` | Sketch "Itinerary View – Customer" |
+| Read-only shared itinerary | `/share/<token>` | PRD FR5 |
+| Flow diagrams | `/flows` | `INTERACTIONS.md` |
+
+### Two home layouts
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/minimal.png" width="260" alt="Minimalist home view"><br><b>Minimalist</b>: smart defaults, top 3 cards + More</td>
+    <td align="center"><img src="docs/screenshots/mega.png" width="260" alt="Mega home view"><br><b>Mega</b>: every destination + an always-visible utility column</td>
+    <td align="center"><img src="docs/screenshots/sidebar.png" width="260" alt="Minimalist view with the profile sidebar open"><br><b>Sidebar open</b>: cards 2 and 3 of each row step aside, so nothing overlaps</td>
+  </tr>
+</table>
+
+- **Trip inputs:** dates, From / To (searchable preset list, Google Maps preview), adults and children under 10, and an optional budget.
+- **Trending Destinations:** landmark cards ranked live by a recommender, each with a short reason such as *Peak season pick*. Tap a card to fill **To**; tap **+** to add it to the itinerary.
+- **Utility panel:** Profile, Change Password, Share, Google Calendar `[12]` and Invite.
+
+### Accessibility mode
+
+<table>
+  <tr>
+    <td align="center" width="290"><img src="docs/screenshots/access.png" width="260" alt="Accessibility mode with large text and the screen-reader bar"></td>
+    <td>
+      The <b>Access</b> button switches on:
+      <ul>
+        <li>larger text and high contrast,</li>
+        <li>thicker borders and focus rings,</li>
+        <li>a screen-reader bar that announces each control you focus or tap, with an optional <i>Speak</i> mode that reads it aloud.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+### Search results and the itinerary
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/results_fares.png" width="260" alt="Two-way fares in PKR"><br><b>Fares</b>: two-way PKR estimates for the whole party</td>
+    <td align="center"><img src="docs/screenshots/results_stays.png" width="260" alt="Stays with match scores and filters"><br><b>Stays</b>: <i>Recommended for you</i>, Match %, filters</td>
+    <td align="center"><img src="docs/screenshots/results_dining.png" width="260" alt="Dining results with Ali's Kitchen offers"><br><b>Dining</b>: live offers and <i>Book table</i></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/itinerary.png" width="260" alt="Itinerary blocks by date"><br><b>Itinerary</b>: blocks per city and leg</td>
+    <td align="center"><img src="docs/screenshots/itinerary_grid.png" width="260" alt="Itinerary calendar grid"><br><b>Calendar grid</b>: tap a day to jump to it or add to it</td>
+    <td align="center"><img src="docs/screenshots/booking_confirmed.png" width="260" alt="Traveller sees the hotel confirmed the stay"><br><b>Owner answers</b>: <i>Confirmed by hotel</i></td>
+  </tr>
+</table>
+
+- **Trip plan:** a trip can have up to 3 more stops after **To**. Search has a stop switcher, and the itinerary keeps one block per stop and one travel block per leg.
+- **Itinerary:** location pills filter the legs, **Edit** changes notes, stops and events, and **Offline view** badges choose what is cached on the phone.
+
+---
+
+## Restaurant Owner · Ali's Kitchen, Karachi
+
+| Screen | URL | From |
+|--------|-----|------|
+| Clean Restaurant Dashboard | `/restaurant` | Sketch "Clean Restaurant" |
+| Menu Management | `/restaurant/menu` | Sketch "Menu Mgmt" |
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/restaurant_dashboard.png" width="300" alt="Clean Restaurant Dashboard"><br><b>Dashboard</b></td>
+    <td align="center"><img src="docs/screenshots/restaurant_menu.png" width="300" alt="Menu Management"><br><b>Menu Management</b></td>
+  </tr>
+</table>
+
+- **Dashboard:**
+  - Op Hours with a day-by-day editor, including setting a range of days at once.
+  - Recent Orders, with cancelled orders struck through.
+  - Popular Dishes with **Promote**.
+  - Current Bookings with **Confirm all bookings**. Bookings outside opening hours are flagged.
+- **Menu Management:**
+  - Every price can be edited in place, and turns green when saved. The ✎ on a row changes all portions of one dish.
+  - Tick rows, then use **Change Price** (by % or PKR), **Promote** or **Release Offer**.
+  - Each dish has an Available / Sold out switch, and **More** reveals extra sections.
+  - The live booking alert can be hidden with **Hide Notification**.
+  - **Guest Reviews** with owner replies.
+
+---
+
+## Hotel Owner · Margalla View Hotel, Islamabad
+
+| Screen | URL | From |
+|--------|-----|------|
+| Hotel Owner Dashboard (Dashboard · Rooms · Calendar tabs) | `/hotel` | Sketch "Hotel Owner Dashboard" |
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/hotel_dashboard.png" width="300" alt="Hotel Owner Dashboard"><br><b>Dashboard</b></td>
+    <td align="center"><img src="docs/screenshots/hotel_rooms.png" width="300" alt="All 24 rooms with filters"><br><b>Rooms</b></td>
+  </tr>
+</table>
+
+- **Real-Time Occupancy:** shown overall (e.g. *79% · 19 of 24 rooms*) and per room type.
+- **Incoming Booking Alerts:** accept ✓, decline ✕ or **View** each one. The bell shows how many are pending.
+- **Daily Rates Controls:** pick any date up to 6 months ahead, adjust with −/+ PKR 500 or type a rate, then **Apply Rates** or **Reset**.
+- **Room Status:** switch a free room ON or OFF. Tap a room for walk-in, check-out or maintenance.
+- **Calendar tab:** arrivals and rates month by month.
+- **Guest Reviews** with owner replies.
+
+---
+
+## How the roles connect
+
+All three roles share one session, so the whole story can be shown in one browser:
+
+| Traveller does | Owner sees | Traveller then sees |
+|----------------|------------|---------------------|
+| **Pre-book** Margalla View Hotel (Search → Stays) | Incoming Booking Alert, bell +1, room *Held* | Itinerary: **Awaiting hotel** |
+| | Owner taps ✓ or ✕ | **Confirmed by hotel** / **Declined by hotel**, plus an update banner |
+| **Book table** at Ali's Kitchen (Search → Dining) | New booking in Current Bookings + live alert | Itinerary: **Awaiting restaurant** |
+| | Owner confirms or declines | **Confirmed by restaurant** / **Declined by restaurant**, plus an update banner |
+| Browses Dining in Karachi | Owner's promotions, offers, prices, sold-out dishes and opening hours | Shown on Ali's Kitchen's card |
+| Browses Stays in Islamabad | Owner's Daily Rates and Room Status | *Live rate* and *N rooms left* on Margalla View Hotel |
+
+Use **Preview as traveller** on either owner side to jump straight to the matching search results.
+
+---
+
+## Smart features
+
+### Trending Destinations recommender (`recommender.py`)
+
+<p align="center"><img src="docs/screenshots/recommender_panel.png" width="720" alt="Ranked cards next to the 'Why this order?' score table"></p>
+
+Each card's score is **S = w1·Trend + w2·ContextMatch + w3·UserSim**:
+
+- **Trend:** views, searches, adds and bookings across all users, with exponential time decay. It is seeded with 45 days of synthetic activity, so it works on the first visit (cold start).
+- **ContextMatch:** the season of the start date, whether children are coming, the two-way fare from the From city, and the optional **Budget**.
+- **UserSim:** cosine similarity between destination feature vectors and your itinerary and clicks, blended with item-to-item collaborative filtering.
+
+Weights are 0.5 / 0.5 / 0 with no history and 0.35 / 0.35 / 0.30 once you have some. The cards re-rank live when you change dates, people or budget, or tap **+**. The *Why this order?* panel beside the phone shows every score. See section 11 of `INTERACTIONS.md`.
+
+### Stay recommendations (FR3) and reviews (`stay_service.py`, `reviews.py`)
+
+The **Match score** for each stay is made of:
+
+| Weight | Signal |
+|--------|--------|
+| 30% | Guest rating |
+| 25% | Distance to the spots you care about: the spot you filter by, else the sights on your itinerary for that city, else the stay's nearest spot |
+| 20% | Value for money vs the city's typical price |
+| 15% | Fit for your party (families, couples, solo, groups) |
+| 10% | What travellers like you say in reviews |
+
+- Camping is shown but never ranked first for children under 10, and a sold-out partner hotel is never a top pick.
+- Each card lists up to two reasons, any caveats, and the full breakdown under *why?*.
+
+**Reviews:**
+- Each listing keeps its platform rating and total count.
+- A few written reviews per listing are generated from phrase pools in `mock_data.py`. Margalla View Hotel and Ali's Kitchen have hand-written ones.
+- A review you write is blended into the live rating, so card stars, the min-rating filter and the Match % all update.
+- Guests can read reviews but not write them, and reviews need internet (NFR4).
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>Jinja templates + app.js / restaurant.js / hotel.js / reviews.js"] -->|pages + JSON /api calls| Routes
+    subgraph Flask
+        Routes["app.py<br/>traveller routes"]
+        BP["views/<br/>restaurant + hotel blueprints"]
+    end
+    Routes --> State
+    BP --> State
+    State["state.py<br/>TripState per session"] --> Services["services.py · stay_service.py<br/>restaurant_service.py · hotel_service.py<br/>reviews.py · recommender.py"]
+    Services --> Data["mock_data.py<br/>cities, stays, dining, sights, menu, rooms (PKR)"]
+```
+
+- **Separation of concerns:** routes only route, `state.py` owns every change to the data, and the `*_service.py` files hold the business rules.
+- **Low coupling between roles:** the owner sides and the traveller side never call each other; they meet only through the shared `TripState`.
+- **One source of truth for docs:** `/flows` renders the Mermaid diagrams straight from `INTERACTIONS.md`.
+
+<p align="center"><img src="docs/screenshots/flow_navigation.png" width="720" alt="Customer navigation flow diagram rendered at /flows"></p>
+
+### Project structure
 
 ```
-travel_companion/
-├── app.py              Customer routes + JSON endpoints; registers the owner blueprints
-├── helpers.py          Session + JSON helpers shared by app.py and the blueprints
-├── state.py            TripState (server-side session state): customer, restaurant and hotel operations
-├── services.py         Fare estimator, stay/dining/sight filters, validation, Google Calendar + .ics
+TravelCompanion/
+├── app.py                 Traveller routes + JSON endpoints; registers the owner blueprints
+├── helpers.py             Session + JSON helpers shared by app.py and the blueprints
+├── state.py               TripState (server-side session state): traveller, restaurant and hotel operations
+├── services.py            Fares, dining/sight filters, validation, booking window, Google Calendar + .ics
+├── stay_service.py        FR3 Match score + top picks, FR4 filters incl. distance to any tourist spot
+├── reviews.py             Reviews for stays + restaurants: summaries, sample reviews, write / reply / helpful
 ├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
-├── hotel_service.py    Daily rates, occupancy, room availability, traveller summary
-├── recommender.py      Hybrid recommender for the Trending Destinations cards (numpy)
-├── stay_service.py     FR3 Match score + top picks, FR4 filters incl. distance to any tourist spot
-├── reviews.py          Reviews for stays + restaurants: summaries, sample reviews, write / reply / helpful
-├── mock_data.py        Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
+├── hotel_service.py       Daily rates, occupancy, room availability, traveller summary
+├── recommender.py         Hybrid recommender for the Trending Destinations cards (numpy)
+├── mock_data.py           Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
 ├── views/
-│   ├── restaurant_dashboard.py  Clean Restaurant Dashboard + hours, bookings, promote, Book table
-│   ├── restaurant_menu.py       Menu Management + inline/bulk prices, availability, offers, alert
-│   ├── hotel_dashboard.py       Hotel Owner Dashboard + rates, booking alerts, room status
-│   └── owner_context.py         Template data shared by both restaurant screens
-├── INTERACTIONS.md     Interaction spec for every control + Mermaid diagrams (also shown at /flows)
-├── requirements.txt
+│   ├── restaurant_dashboard.py   Clean Restaurant Dashboard + hours, bookings, promote, Book table
+│   ├── restaurant_menu.py        Menu Management + inline/bulk prices, availability, offers, alert
+│   ├── hotel_dashboard.py        Hotel Owner Dashboard + rates, booking alerts, room status
+│   └── owner_context.py          Template data shared by both restaurant screens
 ├── templates/
-│   ├── base.html             Phone frame, prototype bar, screen-reader bar, bottom nav, toast
-│   ├── _macros.html          Icons, landmark illustrations, destination card, trip form
-│   ├── _modals.html          Profile, Change Password, Share, Calendar [12], Invite, City picker, Map, Reviews
-│   ├── _reviews.html         Reviews block (traveller sheet + owner Guest Reviews card)
-│   ├── mega.html             View 1
-│   ├── minimal.html          View 2
-│   ├── results.html          Search results (Fares / Stays / Dining / Sights)
-│   ├── itinerary.html        Itinerary View + Day sheet
-│   ├── _itinerary_body.html  Blocks, leg pills and calendar grid (shared with the read-only view)
-│   ├── shared.html           Read-only shared itinerary
-│   ├── flows.html            Mermaid diagrams page
-│   ├── restaurant/           dashboard.html, menu.html, _owner_modals.html, _owner_macros.html
-│   └── hotel/                dashboard.html
-└── static/
-    ├── css/app.css
-    ├── js/app.js           Customer interactions + shared helpers (window.OTCApp)
-    ├── js/restaurant.js    Restaurant owner interactions + traveller Book table
-    ├── js/hotel.js         Hotel owner interactions
-    ├── js/reviews.js       Reviews sheet, filters, write / reply / helpful; top-pick scrolling
-    └── vendor/mermaid.min.js  (MIT licence)
+│   ├── base.html                 Phone frame, prototype bar, screen-reader bar, bottom nav, toasts, updates
+│   ├── _macros.html              Icons, landmark illustrations, destination card, trip form, why-panel
+│   ├── _modals.html              Profile, Password, Share, Calendar [12], Invite, City picker, Map, Reviews
+│   ├── _reviews.html             Reviews block (traveller sheet + owner Guest Reviews card)
+│   ├── mega.html · minimal.html · results.html · itinerary.html · shared.html · flows.html
+│   ├── _itinerary_body.html      Blocks, leg pills and calendar grid (shared with the read-only view)
+│   ├── restaurant/               dashboard.html, menu.html, _owner_modals.html, _owner_macros.html
+│   └── hotel/                    dashboard.html
+├── static/
+│   ├── css/app.css
+│   ├── js/app.js                 Traveller interactions + shared helpers (window.OTCApp)
+│   ├── js/restaurant.js · hotel.js · reviews.js · plan.js
+│   └── vendor/mermaid.min.js     (MIT licence)
+├── docs/screenshots/             Images used in this README
+├── INTERACTIONS.md               Every control: action, result, requirement + Mermaid diagrams
+├── check_app.py                  Automated end-to-end checks
+└── requirements.txt              Flask, numpy
 ```
 
-## How state works
+### How state works
 
-`state.py` keeps one `TripState` per browser session in server memory, shared by all three roles so the links between them can be demonstrated in one browser.
+`state.py` keeps one `TripState` per browser session in server memory. All three roles share it, so the links between them can be shown in one browser.
 
-- Customer: `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`.
-- Restaurant: `active_role`, `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `menu_items`, `popular_dishes`, `active_offers`, `active_promotions`, `booking_notification_visible`.
-- Hotel: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`. Extra fields make the remaining controls work: `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `share_token`.
+- **Traveller:** `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `max_budget_pkr`, `saved_itinerary`, `accessibility_mode`, `sidebar_open`, `selected_date`.
+- **Restaurant:** `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `menu_items`, `popular_dishes`, `active_offers`, `active_promotions`, `booking_notification_visible`.
+- **Hotel:** `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`.
+- **Shared:** `active_role`, `traveller_updates`, `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `share_token`.
 
-Every button calls a JSON endpoint in `app.py`. The endpoint changes the `TripState` and returns the new values, and `app.js` updates the page. Layout-heavy changes (edit mode, deleting a block) reload the page and keep the scroll position. Restarting the server clears all sessions. This is fine for a prototype; a database would replace `_STORE` in production.
+Every button calls a JSON endpoint. The endpoint changes the `TripState` and returns the new values, and the page updates in place. Layout-heavy changes, such as edit mode or deleting a block, reload the page and keep the scroll position. Restarting the server clears all sessions; in production a database would replace the in-memory store.
+
+---
 
 ## Requirement coverage
 
-| PRD item                                             | Where                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FR1 Location & destination selection                 | Trip form (preset list, Q picker, pin + Google Maps, landmark cards)                                                                                                                                                                                                                                                                                                            |
-| Multiple destinations (brief: 2–3 destinations)     | **Trip plan**: To + up to 3 more stops with nights each (Add stop on the home form or Search); the start city (From) can be changed in the same sheet. Search has a stop switcher; each stop shows its one-way leg fares (plus the trip home on the last stop), stays, food and sights for its own dates. The itinerary syncs a block per stop and a travel block per leg |
-| FR2 Two-way fares in PKR                             | Results → Fares (flight / bus / train / private car, child discount)                                                                                                                                                                                                                                                                                                           |
-| FR3 Stay recommendations                             | Results → Stays: *Recommended for you* top picks + a Match % on every stay (hotel, lodge, guesthouse, camping) with reasons and a score breakdown (`stay_service.py`)                                                                                                                                                                                                      |
-| FR4 Filter by price, nearest tourist spot, rating    | Results → Stays: price slider, min rating (live, incl. new reviews), type, and distance to **any** tourist spot in the city (real coordinates) with *Within 1/3/5/10 km*                                                                                                                                                                                               |
-| Reviews of accommodation & restaurants               | *N reviews ›* on every stay and restaurant: rating bars, aspect scores, filter by stars / trip type, sort, Helpful, write / delete your own; owners reply from **Guest Reviews** on both dashboards (`reviews.py`)                                                                                                                                                   |
-| FR5 Calendar + invite + collaboration                | [12] sync with Google Calendar links and .ics, Share link, Invite                                                                                                                                                                                                                                                                                                               |
-| FR6 Party size                                       | Adults + Children (under 10) steppers                                                                                                                                                                                                                                                                                                                                           |
-| FR7 Date filtering                                   | Start / return dates, itinerary calendar grid                                                                                                                                                                                                                                                                                                                                   |
-| FR8 Sightseeing with reviews                         | Results → Sights, itinerary Sightseeing tags                                                                                                                                                                                                                                                                                                                                   |
-| FR9 Authentication / guest                           | Profile, sign out to guest, Change Password                                                                                                                                                                                                                                                                                                                                     |
-| FR10 Dining discovery                                | Results → Dining                                                                                                                                                                                                                                                                                                                                                               |
-| NFR4 Offline                                         | Offline view badges (localStorage cache) + *Simulate offline*                                                                                                                                                                                                                                                                                                                 |
-| NFR6 Landmark visuals                                | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill                                                                                                                                                                                                                                                                                                     |
-| NFR8 Extensibility                                   | Add a city to `mock_data.py` and it appears everywhere                                                                                                                                                                                                                                                                                                                        |
-| Restaurant: show/update timings                      | Op Hours Edit (day by day or ranges)                                                                                                                                                                                                                                                                                                                                            |
-| Restaurant: share/update menu                        | Inline prices, per-item and menu-level Change Price, availability, More                                                                                                                                                                                                                                                                                                         |
-| Restaurant: see/promote popular dishes               | Popular Dishes + Promote, Release Offer                                                                                                                                                                                                                                                                                                                                         |
-| Hotel: update status in real time, avoid overbooking | Room Status switches, Daily Rates, occupancy, room assignment on pre-book                                                                                                                                                                                                                                                                                                       |
-| Booking window (6 months ahead)                      | Hotel rates for any date in the window, Calendar tab month by month, traveller Pre-book and Book table up to 6 months ahead; one setting, `BOOKING_WINDOW_MONTHS` in `services.py`                                                                                                                                                                                          |
-| Hotel: notifications for new bookings                | Bell + Incoming Booking Alerts (accept / decline / view)                                                                                                                                                                                                                                                                                                                        |
+| PRD item | Where |
+|----------|-------|
+| FR1 Location & destination selection | Trip form (preset list, Q picker, pin + Google Maps, landmark cards) |
+| Multiple destinations (2–3) | **Trip plan**: To + up to 3 more stops with nights each; stop switcher in Search with one-way leg fares, stays, food and sights per stop; the itinerary syncs a block per stop and per leg |
+| FR2 Two-way fares in PKR | Search → Fares (flight / bus / train / private car, child discount) |
+| FR3 Stay recommendations | Search → Stays: *Recommended for you* + Match % with reasons and a breakdown |
+| FR4 Filter by price, nearest tourist spot, rating | Price slider, min rating (live, incl. new reviews), type, distance to **any** tourist spot (*Within 1/3/5/10 km*) |
+| Reviews of stays & restaurants | Rating bars, aspect scores, filters, sort, Helpful, write / delete your own; owners reply from **Guest Reviews** |
+| FR5 Calendar, invite, collaboration | `[12]` Google Calendar links + `.ics`, Share link, Invite |
+| FR6 Party size | Adults + Children (under 10) |
+| FR7 Date filtering | Start / return dates, itinerary calendar grid |
+| FR8 Sightseeing with reviews | Search → Sights, itinerary Sightseeing tags |
+| FR9 Authentication / guest | Profile, sign out to guest, Change Password |
+| FR10 Dining discovery | Search → Dining |
+| NFR4 Offline | Offline view badges (localStorage cache) + *Simulate offline* |
+| NFR6 Landmark visuals | Hand-drawn SVG landmark cards, ranked by the recommender with a reason pill |
+| NFR8 Extensibility | Add a city to `mock_data.py` and it appears everywhere |
+| Booking window (6 months ahead) | One setting, `BOOKING_WINDOW_MONTHS` in `services.py`, used by hotel rates, Calendar, Pre-book and Book table |
+| Restaurant: show / update timings | Op Hours editor (day by day or ranges) |
+| Restaurant: share / update menu | Inline prices, per-item and menu-level Change Price, availability, More |
+| Restaurant: see / promote popular dishes | Popular Dishes + Promote, Release Offer |
+| Hotel: real-time status, avoid overbooking | Room Status switches, Daily Rates, occupancy, room held on request |
+| Hotel: notifications for new bookings | Bell + Incoming Booking Alerts (accept / decline / view) |
+| Traveller: hear back from owners | *Awaiting* → *Confirmed / Declined by hotel or restaurant* + update banner |
 
 Out of scope by design: Admin screens, real payments, real accounts.
 
-## Trending Destinations recommender
+---
 
-The landmark cards on both home views are ranked by `recommender.py`:
-S = w1·Trend + w2·ContextMatch + w3·UserSim.
+## Testing
 
-- **Trend:** platform-wide views, searches, adds and bookings with exponential time decay. Seeded with 45 days of synthetic activity so it works on the first visit (cold start).
-- **ContextMatch:** season of the start date, party (children under 10), two-way fare from the From city, and the new optional **Budget** field.
-- **UserSim:** cosine similarity between destination feature vectors and your itinerary + clicks, blended with item-to-item collaborative filtering.
-- Weights are 0.5 / 0.5 / 0 with no history and 0.35 / 0.35 / 0.30 once you have some. Each card shows a short reason, and the panel beside the phone shows the full score breakdown. See section 11 of `INTERACTIONS.md`.
+```bash
+python check_app.py
+```
 
-## Stay recommendations (FR3) and reviews
+It runs end-to-end checks with Flask's test client, so no server or port is needed. It covers:
+- every page loading,
+- trip inputs and validation,
+- the itinerary,
+- both owner dashboards,
+- the recommender,
+- stay recommendations and reviews,
+- multi-stop trips,
+- owner answers reaching the traveller,
+- offline mode.
 
-Match score = 30% guest rating + 25% distance to the spots you care about (the spot you filter by, else the sights on your itinerary for that city, else the stay's nearest spot) + 20% value for money vs the city's typical price + 15% fit for your party (families, couples, solo, groups) + 10% what travellers like you say in reviews. Camping is shown but not ranked first for children under 10, and a sold-out partner hotel is never a top pick. Each card lists up to two reasons, any caveats, and the full breakdown under *why?*.
+Each line prints PASS or FAIL, and the last line gives the total.
 
-Reviews: each listing keeps its platform rating and total count; a few written reviews per listing are generated deterministically from phrase pools in `mock_data.py` (Margalla View Hotel and Ali's Kitchen have hand-written ones). A review you write is blended into the live rating, so card stars, the min-rating filter and the Match % all update. Guests can read but not write; reviews need internet (NFR4).
+## Deployment notes
 
-## Assumptions made for the owner sketches
+- **One worker process only.** Data lives in server memory, so several workers would each keep their own copy. With gunicorn: `gunicorn app:app --workers 1 --threads 4`.
+- **Set `OTC_SECRET`** to a long random string. It signs each visitor's session cookie.
+- **Restarts reset the data.** Each visitor gets their own session, which starts from the sample data.
+
+## Assumptions
 
 - **Opening hours** follow the Menu Mgmt sketch (Mon 9–5, Tue 10–5, Wed 11–5, Sat 9am–12am). Thu, Fri and Sun were not on paper, so they use the Dashboard sketch (9–5 weekdays, 8am–12am weekends).
 - **"Clean Restaurant"** is the layout name; the restaurant is *Ali's Kitchen*.
 - **Row tick boxes** in Menu Mgmt select rows for Change Price / Promote / Release Offer; each row also has its own Available switch.
 - **Fish Fry, Steamy Kebab, Cold drink and Shake** (from Popular Dishes and Recent Orders) sit behind **More**, so order bills add up from menu prices.
-- **Hotel rates** are in PKR (sketch shows $), and booking dates are relative to today (sketch: Dec 3 and Dec 4–6). "Rm 12" on the sketch is read as Rm 112.
+- **Hotel rates** are in PKR (the sketch shows $), and booking dates are relative to today (sketch: Dec 3 and Dec 4–6). "Rm 12" on the sketch is read as Rm 112.
+- **Recommender activity** is synthetic: 45 days of sample events that follow the current season, kept in memory.
