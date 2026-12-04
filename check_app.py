@@ -10,12 +10,22 @@ Run from the project folder (the one that contains app.py):
 """
 
 import datetime as dt
+import os
 import sys
+import tempfile
 
-import hotel_service as hs
-from app import app
+# Use a throwaway database, so this never touches instance/travel.db.
+os.environ["OTC_DB"] = os.path.join(tempfile.mkdtemp(prefix="otc-check-"), "check.db")
 
+import hotel_service as hs  # noqa: E402
+from app import app  # noqa: E402
+
+# These checks walk through every feature in one session (traveller and both owners),
+# so the owner-login check is off here; tests/integration/test_auth.py covers it.
+app.config["OWNER_LOGIN_REQUIRED"] = False
 client = app.test_client()
+client.get("/minimal")
+client.post("/api/auth/login", json={"email": "ayesha.khan@example.com", "password": "travel123"})
 results = []
 
 
@@ -271,9 +281,10 @@ check("Live rating includes the new review", body.get("rating", 0) > 4.4, str(bo
 check("Restaurant owner sees it in Guest Reviews", "Biryani was perfect" in get("/restaurant").data.decode())
 code, body = post("/api/reviews/remove", {"id": "isb-margalla", "review_id": review_id})
 check("Delete own review", body.get("ok") and "Room was not ready" not in get("/reviews/stay/isb-margalla").data.decode())
-post("/api/auth", {"action": "signout"})
+post("/api/auth/logout")
 code, body = post("/api/reviews", {"kind": "stay", "id": "isb-serena", "stars": 5, "text": "Guest trying to post", "trip_type": "Solo"})
 check("Guests can read but not write reviews", code == 401 and get("/reviews/stay/isb-serena").status_code == 200)
+post("/api/auth/login", {"email": "ayesha.khan@example.com", "password": "travel123"})
 post("/api/auth", {"action": "signin"})
 
 # ---------------------------------------------------------------------------
@@ -351,10 +362,10 @@ check("Dismiss all clears the updates", body.get("ok") and "travellerUpdates" no
 
 # ---------------------------------------------------------------------------
 print("\n== Un-ticking a destination that has bookings ==")
-from state import get_state as _get_state
+from state import state_for_session as _state_for_session
 post("/api/reset", {"empty": True})
 with client.session_transaction() as _s:
-    st = _get_state(_s["sid"])
+    st = _state_for_session(_s["sid"], _s.get("uid"))
 check("Mega view cards have + too", "data-quick-add=" in get("/mega").data.decode())
 post("/api/hotel/view-as-traveller")                    # trip to Islamabad
 post("/api/itinerary/quick-add", {"id": "islamabad"})

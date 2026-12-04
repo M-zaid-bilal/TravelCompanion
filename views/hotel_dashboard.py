@@ -14,6 +14,7 @@ from flask import Blueprint, render_template, request
 import hotel_service as hs
 import services
 import reviews
+from views.auth import return_to_traveller
 from helpers import current_state, fail, ok, payload
 from mock_data import ROOM_TYPES
 from state import CANCEL_REQUESTED
@@ -28,9 +29,9 @@ def booking_view(state, b):
     same_month = start.month == end.month
     dates = start.strftime("%b %d") if b["nights"] == 1 else (
         f"{start.strftime('%b %d')}–{end.strftime('%d') if same_month else end.strftime('%b %d')}")
-    payment = state.find_payment(b.get("payment_id")) if b.get("payment_id") else None
     if b["status"] == "Cancelled":
-        fee_text = (f"Fee PKR {b['cancel_fee']:,} · {'paid' if payment and payment['status'] == 'Paid' else 'unpaid'}"
+        # the payment itself lives in the traveller's account; the booking records whether it was paid
+        fee_text = (f"Fee PKR {b['cancel_fee']:,} · {'paid' if b.get('fee_paid') else 'unpaid'}"
                     if b.get("cancel_fee") else "No charge")
     else:
         fee_text = ""
@@ -251,6 +252,7 @@ def api_room_status():
 def api_view_as_traveller():
     """Demo shortcut: set a trip to Islamabad so the owner can see the traveller's Stays card."""
     from flask import url_for
+    return_to_traveller()          # demo mode: back to the traveller who switched to this owner
     state = current_state()
     if state.from_city == "islamabad":
         state.from_city = "karachi"

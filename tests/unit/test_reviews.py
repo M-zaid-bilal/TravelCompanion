@@ -67,6 +67,7 @@ def test_add_review_validation(trip, stars, text, trip_type, error_start):
 
 
 def test_add_review_cleans_text_and_uses_short_display_name(trip):
+    trip.profile["name"] = "Ayesha Khan"                 # the signed-in account's name
     review, _ = reviews.add_review(trip, "dining", "khi-alis", "5", "  Great   biryani,  will return ", "Couple")
     assert review["text"] == "Great biryani, will return"
     assert review["stars"] == 5

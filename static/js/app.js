@@ -343,7 +343,7 @@
     if (e.target.matches("[data-output]")) {
       $(e.target.dataset.output).textContent = "PKR " + Number(e.target.value).toLocaleString("en-US");
     }
-    if (e.target.matches("[data-strength]")) updateStrength(e.target.value);
+    if (e.target.matches("[data-strength]")) updateStrength(e.target.value, e.target.closest("form"));
   });
 
   async function pickCity(field, id) {
@@ -605,8 +605,9 @@
     if (err) err.textContent = message || "";
   }
 
-  function updateStrength(value) {
-    const meter = $("#pwdMeter");
+  function updateStrength(value, form = document) {
+    const meter = form.querySelector(".meter span");
+    const hint = form.querySelector("#pwdHint, .pwd-hint");
     if (!meter) return;
     let score = 0;
     if (value.length >= 8) score++;
@@ -617,7 +618,7 @@
     const colours = ["#b3261e", "#b3261e", "#e67e22", "#f2a541", "#1e7d32", "#1e7d32"];
     meter.style.width = (score / 5) * 100 + "%";
     meter.style.background = colours[score];
-    $("#pwdHint").textContent = ["Too short", "Weak", "Fair", "Good", "Strong", "Very strong"][score];
+    if (hint) hint.textContent = ["Too short", "Weak", "Fair", "Good", "Strong", "Very strong"][score];
   }
 
   const formHandlers = {
@@ -633,9 +634,26 @@
         return formError(form, res.error);
       }
       form.reset();
-      updateStrength("");
+      updateStrength("", form);
       closeModal();
       toast(res.message);
+    },
+    async login(form, data) {
+      const res = await api("/api/auth/login", data, { quiet: true });
+      if (!res.ok) return formError(form, res.error);
+      sessionStorage.setItem("otc-toast", res.message);
+      location.href = res.next;
+    },
+    async signup(form, data) {
+      const res = await api("/api/auth/signup", data, { quiet: true });
+      if (!res.ok) {
+        formError(form, res.error);
+        const field = res.errors && Object.keys(res.errors)[0];
+        if (field && form.elements[field]) form.elements[field].focus();
+        return;
+      }
+      sessionStorage.setItem("otc-toast", res.message);
+      location.href = res.next;
     },
     async invite(form, data) {
       const res = await api("/api/invite", data, { quiet: true });
@@ -1056,10 +1074,20 @@
       if (res.ok) el.closest("li").remove();
       return toast("Invite removed");
     }
-    if ((el = t.closest("[data-auth]"))) {
-      const res = await api("/api/auth", { action: el.dataset.auth });
-      if (res.ok) reload(res.guest ? "Signed out. You are browsing as a guest." : "Welcome back!");
+    if (t.closest("[data-logout]")) {
+      const res = await api("/api/auth/logout");
+      if (res.ok) {
+        sessionStorage.setItem("otc-toast", res.message);
+        location.href = res.next;
+      }
       return;
+    }
+    if ((el = t.closest("[data-demo-fill]"))) {
+      const form = $('[data-form="login"]');
+      if (!form) return;
+      form.email.value = el.dataset.demoFill;
+      form.password.value = el.dataset.demoPass;
+      return form.requestSubmit();
     }
     if ((el = t.closest("[data-reset]"))) {
       const empty = el.dataset.reset === "empty";

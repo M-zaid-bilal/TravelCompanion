@@ -16,19 +16,25 @@
     <strong class="proto-brand">Our Travel Companion <span>v1.0.0 · Customer prototype</span></strong>
     <nav class="proto-views" aria-label="Switch view">
       <span class="role-label">Traveller</span>
-      <a href="{{ url_for('mega') }}" class="{{ 'on' if view == 'mega' }}">View 1 · Mega</a>
-      <a href="{{ url_for('minimal') }}" class="{{ 'on' if view == 'minimal' }}">View 2 · Minimalist</a>
-      <a href="{{ url_for('results') }}" class="{{ 'on' if view == 'results' }}">Search results</a>
-      <a href="{{ url_for('itinerary') }}" class="{{ 'on' if view == 'itinerary' }}">Itinerary</a>
+      {# In demo mode, the owner links sign in as that demo owner and the traveller links switch back #}
+      <a href="{{ traveller_url('mega') }}" class="{{ 'on' if view == 'mega' }}">View 1 · Mega</a>
+      <a href="{{ traveller_url('minimal') }}" class="{{ 'on' if view == 'minimal' }}">View 2 · Minimalist</a>
+      <a href="{{ traveller_url('results') }}" class="{{ 'on' if view == 'results' }}">Search results</a>
+      <a href="{{ traveller_url('itinerary') }}" class="{{ 'on' if view == 'itinerary' }}">Itinerary</a>
       <span class="role-label">Restaurant owner</span>
-      <a href="{{ url_for('restaurant_dashboard.dashboard') }}" class="{{ 'on' if view == 'restaurant_dashboard' }}">Dashboard</a>
-      <a href="{{ url_for('restaurant_menu.menu') }}" class="{{ 'on' if view == 'restaurant_menu' }}">Menu Mgmt</a>
+      <a href="{{ owner_url('restaurant', 'restaurant_dashboard.dashboard') }}" class="{{ 'on' if view == 'restaurant_dashboard' }}">Dashboard</a>
+      <a href="{{ owner_url('restaurant', 'restaurant_menu.menu') }}" class="{{ 'on' if view == 'restaurant_menu' }}">Menu Mgmt</a>
       <span class="role-label">Hotel owner</span>
-      <a href="{{ url_for('hotel_dashboard.dashboard') }}" class="{{ 'on' if view == 'hotel_dashboard' }}">Hotel Dashboard</a>
+      <a href="{{ owner_url('hotel', 'hotel_dashboard.dashboard') }}" class="{{ 'on' if view == 'hotel_dashboard' }}">Hotel Dashboard</a>
       <span class="role-label">Docs</span>
       <a href="{{ url_for('flows') }}" class="{{ 'on' if view == 'flows' }}">Flow diagrams</a>
     </nav>
     <div class="proto-actions">
+      <span class="proto-account" id="protoAccount">
+        {% if user %}Signed in: <b>{{ user.name }}</b> <small>({{ {'traveller': 'traveller', 'restaurant': "Ali's Kitchen owner", 'hotel': 'Margalla View owner'}[user.role] }})</small>
+          <button type="button" class="proto-btn" data-logout>Sign out</button>
+        {% else %}Guest (not signed in) <a class="proto-btn" href="{{ url_for('auth.login', next=request.full_path.rstrip('?')) }}">Sign in</a>{% endif %}
+      </span>
       <label class="switch"><input type="checkbox" data-toggle="offline_mode" {{ 'checked' if state.offline_mode }}><span></span> Simulate offline (NFR4)</label>
       <button type="button" class="proto-btn" data-reset="sample">Reset sample trip</button>
       <button type="button" class="proto-btn" data-reset="empty">Start empty trip</button>
@@ -81,7 +87,7 @@
         <a href="{{ url_for('hotel_dashboard.dashboard', tab='dashboard') }}" class="{{ 'on' if tab == 'dashboard' }}">{{ m.icon("home") }}<span>Dashboard</span></a>
         <a href="{{ url_for('hotel_dashboard.dashboard', tab='rooms') }}" class="{{ 'on' if tab == 'rooms' }}">{{ m.icon("bed") }}<span>Rooms</span></a>
         <a href="{{ url_for('hotel_dashboard.dashboard', tab='calendar') }}" class="{{ 'on' if tab == 'calendar' }}">{{ m.icon("calendar") }}<span>Calendar</span></a>
-        <a href="{{ url_for(state.last_home) }}">{{ m.icon("user") }}<span>Traveller</span></a>
+        <a href="{{ traveller_url(state.last_home) }}">{{ m.icon("user") }}<span>Traveller</span></a>
       </nav>
       {% elif owner_view == "restaurant" %}
       {# Restaurant Owner bottom navigation #}
@@ -90,7 +96,7 @@
         <a href="{{ url_for('restaurant_menu.menu') }}" class="{{ 'on' if view == 'restaurant_menu' }}">{{ m.icon("food") }}<span>Menu</span></a>
         <a href="{{ url_for('restaurant_dashboard.dashboard') }}#bookings">{{ m.icon("calendar") }}<span>Bookings</span>
           {% if pending_count %}<b class="badge" id="bookingBadge" aria-label="{{ pending_count }} pending bookings">{{ pending_count }}</b>{% endif %}</a>
-        <a href="{{ url_for(state.last_home) }}">{{ m.icon("user") }}<span>Traveller</span></a>
+        <a href="{{ traveller_url(state.last_home) }}">{{ m.icon("user") }}<span>Traveller</span></a>
       </nav>
       {% else %}
       <nav class="bottom-nav" aria-label="Main">

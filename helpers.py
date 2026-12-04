@@ -8,16 +8,58 @@ blueprints in views/. Kept separate so the blueprints do not import app.py
 import functools
 import uuid
 
-from flask import jsonify, request, session
+from flask import g, jsonify, request, session
 
-from state import get_state
+import db
+from state import attach_trip, get_state, reset_state, state_for_user
+
+
+def current_user():
+    """The signed-in account (dict from db.users) or None for a guest."""
+    uid = session.get("uid")
+    if not uid:
+        return None
+    if g.get("user_id") != uid:
+        g.user, g.user_id = db.find_user(uid), uid
+        if g.user is None:                      # account deleted / database reset
+            session.pop("uid", None)
+    return g.user
 
 
 def current_state():
-    """Return the TripState for this browser session, creating it if needed."""
+    """The TripState for this browser: the signed-in account's trip, else the guest's."""
     if "sid" not in session:
         session["sid"] = uuid.uuid4().hex
+    user = current_user()
+    if user:
+        state = state_for_user(user["id"])
+        if state is None:                       # account without a saved trip yet
+            state, _ = attach_trip(user["id"])
+        return state
     return get_state(session["sid"])
+
+
+def sign_in(user):
+    """
+    Start a signed-in session for user. A traveller's account takes over the guest's trip
+    when it has none of its own (owners never do). Returns True when the trip was moved.
+    """
+    if "sid" not in session:
+        session["sid"] = uuid.uuid4().hex
+    guest = get_state(session["sid"]) if user["role"] == "traveller" else None
+    _, moved = attach_trip(user["id"], guest if guest and guest.blocks else None)
+    if moved:
+        reset_state(session["sid"])             # signing out later shows a fresh guest session
+    session["uid"] = user["id"]
+    session.permanent = True
+    g.pop("user_id", None)
+    return moved
+
+
+def sign_out():
+    session.pop("uid", None)
+    session.pop("demo_return", None)
+    g.pop("user_id", None)
 
 
 def payload():
@@ -40,6 +82,17 @@ def needs_network(view):
             return fail("You are offline. This needs an internet connection; your saved itinerary is still available.", 503)
         return view(*args, **kwargs)
     return wrapper
+
+
+def owner_role_required(role):
+    """None when the signed-in user may use the role's owner screens, else the reason."""
+    from flask import current_app
+    if not current_app.config.get("OWNER_LOGIN_REQUIRED", True):
+        return None
+    user = current_user()
+    if user and user["role"] == role:
+        return None
+    return "signin" if not user else "wrong_role"
 
 
 def needs_account(view):

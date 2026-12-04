@@ -9,15 +9,19 @@
 <section class="sheet" id="modal-profile" role="dialog" aria-modal="true" aria-labelledby="ttlProfile" hidden>
   <header class="sheet-head"><h2 id="ttlProfile">Profile</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
   {% if state.guest %}
+  {% set here = request.full_path.rstrip('?') %}
   <div class="guest-box">
     <div class="avatar big">?</div>
-    <p><b>Browsing as guest.</b> You can search and plan, but sharing, inviting, calendar sync and password changes need an account.</p>
-    <button class="btn primary block" data-auth="signin">{{ m.icon("user") }} Sign in as {{ state.profile.name }}</button>
+    <p><b>Browsing as guest.</b> You can search and plan, but sharing, inviting, calendar sync, reviews and your
+      saved trip need an account. When you sign in, this trip is saved to it.</p>
+    <a class="btn primary block" href="{{ url_for('auth.login', next=here) }}">{{ m.icon("user") }} Sign in</a>
+    <a class="btn ghost block" href="{{ url_for('auth.login', mode='signup', next=here) }}">Create an account</a>
+    {% if demo_mode %}<a class="linkish small" href="{{ url_for('auth.demo_as', role='customer', next=here) }}">Prototype: use the demo traveller (Ayesha)</a>{% endif %}
   </div>
   {% else %}
   <div class="profile-head">
     <div class="avatar big" id="profileInitials">{{ state.profile.name.split()|map('first')|join }}</div>
-    <div><b id="profileName">{{ state.profile.name }}</b><br><small class="muted">{{ state.profile.email }} · member since {{ state.profile.member_since }}</small></div>
+    <div><b id="profileName">{{ state.profile.name }}</b><br><small class="muted">{{ state.profile.email }} · member since {{ state.profile.member_since }}{% if state.profile.google %} · Google account linked{% endif %}</small></div>
   </div>
   <form class="stack" data-form="profile">
     <label>Full name<input name="name" value="{{ state.profile.name }}" required minlength="2"></label>
@@ -27,18 +31,22 @@
     <button class="btn primary block" type="submit">Save profile</button>
   </form>
   <div class="row gap">
-    <button class="btn ghost" data-open="password">{{ m.icon("lock") }} Change password</button>
-    <button class="btn ghost danger" data-auth="signout">{{ m.icon("logout") }} Sign out (guest)</button>
+    <button class="btn ghost" data-open="password">{{ m.icon("lock") }} {{ 'Change password' if state.profile.has_password else 'Set a password' }}</button>
+    <button class="btn ghost danger" data-logout>{{ m.icon("logout") }} Sign out</button>
   </div>
   {% endif %}
 </section>
 
 {# ---------------- Change password ---------------- #}
 <section class="sheet" id="modal-password" role="dialog" aria-modal="true" aria-labelledby="ttlPwd" hidden>
-  <header class="sheet-head"><h2 id="ttlPwd">Change password</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <header class="sheet-head"><h2 id="ttlPwd">{{ 'Change password' if state.profile.has_password or state.guest else 'Set a password' }}</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
   <form class="stack" data-form="password">
+    {% if state.profile.has_password or state.guest %}
     <label>Current password
       <span class="pwd"><input type="password" name="current" autocomplete="current-password" required><button type="button" class="icon-btn" data-reveal aria-label="Show password">{{ m.icon("eye") }}</button></span></label>
+    {% else %}
+    <p class="muted small">You sign in with Google. Set a password to also sign in with your email.</p>
+    {% endif %}
     <label>New password
       <span class="pwd"><input type="password" name="new" autocomplete="new-password" required data-strength><button type="button" class="icon-btn" data-reveal aria-label="Show password">{{ m.icon("eye") }}</button></span></label>
     <div class="meter" aria-hidden="true"><span id="pwdMeter"></span></div>
@@ -46,7 +54,6 @@
     <label>Confirm new password<input type="password" name="confirm" autocomplete="new-password" required></label>
     <p class="form-error" role="alert"></p>
     <button class="btn primary block" type="submit">Update password</button>
-    <small class="muted">Prototype tip: the current password is <code>{{ state.profile.password }}</code>.</small>
   </form>
 </section>
 

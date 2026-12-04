@@ -23,7 +23,7 @@ def is_ticked(btn):
 
 def prebook_and_confirm(s):
     """Islamabad trip, Margalla View pre-booked and accepted by the hotel. Returns the booking id."""
-    s.post("/api/hotel/view-as-traveller")
+    s.post("/api/trip", from_city="karachi", to_city="islamabad")
     s.go("/results?tab=stays")
     s.page.locator('[data-add="stay"][data-id="isb-margalla"][data-prebook]').click()
     s.page.wait_for_timeout(600)
@@ -83,6 +83,7 @@ def test_trash_icon_requests_cancellation_and_hotel_charges_a_custom_fee_that_ge
     s.go("/mega")
     tick(s, "islamabad")
     booking_id = prebook_and_confirm(s)
+    s.go("/itinerary")                                       # back to the traveller first
     s.post("/api/ui", key="edit_mode", value=True)
     page = s.go("/itinerary")
     page.locator("[data-block-remove]").first.click()
@@ -126,6 +127,7 @@ def test_fee_above_the_stay_is_refused_in_the_sheet(s):
     s.go("/mega")
     tick(s, "islamabad")
     booking_id = prebook_and_confirm(s)
+    s.go("/mega")                                            # back to the traveller first
     s.post("/api/itinerary/quick-remove", id="islamabad", confirm=True)
     page = s.go("/hotel")
     page.locator(f'[data-hotel-cancel-open="{booking_id}"]').first.click()
@@ -140,7 +142,7 @@ def test_fee_above_the_stay_is_refused_in_the_sheet(s):
 
 
 def test_removing_a_booked_table_asks_the_restaurant(s):
-    s.post("/api/restaurant/view-as-traveller")
+    s.post("/api/trip", from_city="lahore", to_city="karachi")
     s.go("/mega")
     tick(s, "karachi")
     start = re.search(r'name="start_date"[^>]*value="([0-9-]+)"', s.page.content()).group(1)
@@ -206,3 +208,45 @@ def test_saving_another_stay_asks_before_replacing_a_live_booking(s):
     assert "Serena Hotel Islamabad" in itinerary
     assert "Replaced · Margalla View Hotel" in itinerary and "Cancellation requested" in itinerary
     assert f'data-hotel-cancel-open="{booking_id}"' in s.go("/hotel").content()
+
+
+def test_owner_pages_ask_a_guest_to_sign_in_and_the_owner_gets_in(s):
+    page = s.page
+    page.goto(s.base + "/hotel")                            # straight there, no demo switch
+    page.wait_for_url(re.compile(r"/login\?"))
+    assert "The hotel dashboard is for Margalla View Hotel" in s.phone_text()
+    page.fill('[data-form="login"] input[name="email"]', "owner@margallaview.pk")
+    page.fill('[data-form="login"] input[name="password"]', "wrong-pass1")
+    page.click('[data-form="login"] button[type="submit"]')
+    page.wait_for_timeout(400)
+    assert "Email or password is incorrect" in page.locator('[data-form="login"] .form-error').inner_text()
+    page.fill('[data-form="login"] input[name="password"]', "margalla123")
+    page.click('[data-form="login"] button[type="submit"]')
+    page.wait_for_url(re.compile(r"/hotel$"))
+    s.after_reload()
+    assert "Hotel Owner Dashboard" in s.phone_text() and "Signed in as Sana Mir" in s.phone_text()
+
+
+def test_sign_up_saves_the_trip_and_sign_out_returns_to_guest(s):
+    page = s.go("/mega")
+    tick(s, "swat")
+    page.locator('.util-btn[data-open="profile"]').click()
+    page.locator("#modal-profile a", has_text="Create an account").click()
+    page.wait_for_url(re.compile(r"/login\?mode=signup"))
+    form = '[data-form="signup"]'
+    page.fill(f"{form} input[name=name]", "Zara Ahmed")
+    page.fill(f"{form} input[name=email]", "zara@example.com")
+    page.fill(f"{form} input[name=password]", "safari2026")
+    page.fill(f"{form} input[name=confirm]", "safari2026")
+    page.click(f"{form} button[type=submit]")
+    page.wait_for_url(re.compile(r"/mega$"))
+    s.after_reload()
+    assert "Welcome, Zara Ahmed" in s.phone_text() and "saved to it" in s.phone_text()
+    assert "Zara Ahmed" in page.locator("#protoAccount").inner_text()
+    assert is_ticked(page.locator('[data-quick-add="swat"]'))
+
+    page.locator("#protoAccount [data-logout]").click()
+    page.wait_for_url(re.compile(r"/minimal$"))
+    s.after_reload()
+    assert "Guest (not signed in)" in page.locator("#protoAccount").inner_text()
+    assert not is_ticked(s.go("/mega").locator('[data-quick-add="swat"]'))

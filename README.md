@@ -8,7 +8,7 @@ A working Python (Flask) web prototype of a travel app for Pakistan and South As
   <img src="docs/screenshots/hero.png" alt="Traveller home screen, Restaurant Owner dashboard and Hotel Owner dashboard side by side" width="900">
 </p>
 
-**Contents:** [Quick start](#quick-start) · [Traveller](#traveller) · [Restaurant Owner](#restaurant-owner--alis-kitchen-karachi) · [Hotel Owner](#hotel-owner--margalla-view-hotel-islamabad) · [How the roles connect](#how-the-roles-connect) · [Cancelling a booking](#cancelling-a-booking-step-by-step) · [Smart features](#smart-features) · [Architecture](#architecture) · [Requirement coverage](#requirement-coverage) · [Testing](#testing) · [Deployment notes](#deployment-notes) · [Assumptions](#assumptions)
+**Contents:** [Quick start](#quick-start) · [Accounts and sign-in](#accounts-and-sign-in) · [Traveller](#traveller) · [Restaurant Owner](#restaurant-owner--alis-kitchen-karachi) · [Hotel Owner](#hotel-owner--margalla-view-hotel-islamabad) · [How the roles connect](#how-the-roles-connect) · [Cancelling a booking](#cancelling-a-booking-step-by-step) · [Smart features](#smart-features) · [Architecture](#architecture) · [Requirement coverage](#requirement-coverage) · [Testing](#testing) · [Deployment notes](#deployment-notes) · [Assumptions](#assumptions)
 
 ---
 
@@ -19,16 +19,50 @@ git clone https://github.com/M-zaid-bilal/TravelCompanion.git
 cd TravelCompanion
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt    # Flask + numpy
+pip install -r requirements.txt    # Flask, numpy, Authlib (Google sign-in), python-dotenv
+cp .env.example .env               # optional: Google sign-in keys, secret key (see below)
 python app.py
 ```
 
 Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.py` (Windows: `set PORT=8000 && python app.py`).
 
 - On a desktop the app sits inside an Android-style phone frame; on a real phone it fills the screen.
-- The dark **prototype bar** above the phone switches between roles and views, simulates going offline, and resets the sample data.
+- The dark **prototype bar** above the phone switches between roles and views (signing in as the demo owner or traveller for you), shows who is signed in, simulates going offline, and resets the sample data.
 - The panel beside the phone lists what to try on each screen.
-- Prototype password for **Change Password**: `travel123`.
+- Accounts, saved trips and the shared restaurant + hotel are stored in `instance/travel.db` (SQLite, created on first start, gitignored).
+
+---
+
+## Accounts and sign-in
+
+| Who | How they sign in | What they can do |
+|-----|------------------|------------------|
+| **Guest** | Nobody signed in | Search, plan and book; the trip lives in this browser only. Sharing, inviting, calendar sync, writing reviews and the profile need an account. |
+| **Traveller** | **Create account** (name, email, optional mobile, password) or **Continue with Google** | Everything a guest can, plus the trip is **saved to the account**: it's there in another browser and after a server restart. Signing in moves the guest's trip into the account if the account has none yet. |
+| **Ali's Kitchen owner** | Owner account | `/restaurant` and `/restaurant/menu` |
+| **Margalla View owner** | Owner account | `/hotel` |
+
+**Demo accounts** (created on first start; listed on the sign-in page in demo mode):
+
+| Role | Email | Password |
+|------|-------|----------|
+| Traveller | `ayesha.khan@example.com` | `travel123` |
+| Ali's Kitchen owner | `ali@aliskitchen.pk` | `kitchen123` |
+| Margalla View owner | `owner@margallaview.pk` | `margalla123` |
+
+- **Passwords** are stored only as salted scrypt hashes (Werkzeug), never in plain text. They need 8+ characters with letters and a number. After 5 wrong attempts, sign-in pauses for a minute. A wrong email and a wrong password get the same message, so nobody can probe which emails have accounts.
+- **Owner dashboards** need that owner signed in. A guest is sent to the sign-in page, which says whose account is needed. A traveller (or the other owner) gets "not allowed". Booking a table at Ali's Kitchen stays open to travellers.
+- **One shared restaurant and hotel.** Every traveller books the same Ali's Kitchen and Margalla View, and the owner sees all of their bookings, from any browser. An owner's answer (confirm, decline, cancellation, fee) is delivered to the itinerary of the traveller who booked.
+- **Reviews** are shared too: everyone sees them, and only their author can delete one.
+- **Prototype bar (demo mode):** the owner links sign in as the demo owner and the traveller links switch back to whoever you were (a guest or your account), so the whole story still works in one browser.
+
+### Google sign-in
+
+1. In [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** of type **Web application**.
+2. Add the authorised redirect URI `http://127.0.0.1:5000/auth/google/callback` (and your deployed URL's `/auth/google/callback`).
+3. Put the client ID and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then restart the app.
+
+Without them, **Continue with Google** is greyed out with a note saying it isn't set up. Google sign-in creates a traveller account, or links to an existing account with the same **verified** email (an unverified Google email is refused). A Google-only account can later **Set a password** in Profile.
 
 ---
 
@@ -156,7 +190,7 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 
 ## How the roles connect
 
-All three roles share one session, so the whole story can be shown in one browser:
+The traveller and the owners can be in different browsers: they share one restaurant and one hotel. In demo mode, the prototype bar also lets you play every role in one browser.
 
 | Traveller does                                                                   | Owner sees                                                                                                            | Traveller then sees                                                                         |
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -251,12 +285,15 @@ flowchart LR
     end
     Routes --> State
     BP --> State
-    State["state.py<br/>TripState per session"] --> Services["services.py · stay_service.py<br/>restaurant_service.py · hotel_service.py<br/>reviews.py · recommender.py"]
+    Routes --> Auth["views/auth.py<br/>sign up / in / out, Google, demo switch"]
+    Auth --> DB
+    State["state.py<br/>TripState per traveller + one shared World"] --> Services["services.py · stay_service.py<br/>restaurant_service.py · hotel_service.py<br/>reviews.py · recommender.py"]
+    State --> DB[("db.py · SQLite<br/>users · trips · world")]
     Services --> Data["mock_data.py<br/>cities, stays, dining, sights, menu, rooms (PKR)"]
 ```
 
 - **Separation of concerns:** routes only route, `state.py` owns every change to the data, and the `*_service.py` files hold the business rules.
-- **Low coupling between roles:** the owner sides and the traveller side never call each other; they meet only through the shared `TripState`.
+- **Low coupling between roles:** the owner sides and the traveller side never call each other; they meet only through the shared `World` (one restaurant, one hotel, reviews).
 - **One source of truth for docs:** `/flows` renders the Mermaid diagrams straight from `INTERACTIONS.md`.
 
 <p align="center"><img src="docs/screenshots/flow_navigation.png" width="720" alt="Customer navigation flow diagram rendered at /flows"></p>
@@ -265,8 +302,9 @@ flowchart LR
 
 ```
 TravelCompanion/
-├── app.py                 Traveller routes + JSON endpoints; registers the owner blueprints
-├── helpers.py             Session + JSON helpers shared by app.py and the blueprints
+├── app.py                 Traveller routes + JSON endpoints, owner-only guard, saving; registers the blueprints
+├── helpers.py             Session (signed-in user or guest), sign in / out, JSON helpers
+├── db.py                  SQLite: users (hashed passwords, Google id, role), saved trips, the shared world
 ├── state.py               TripState (server-side session state): traveller, restaurant and hotel operations,
 │                          tick / untick, cancellation requests, mock payments
 ├── services.py            Fares, dining/sight filters, validation, booking window, Google Calendar + .ics
@@ -277,12 +315,14 @@ TravelCompanion/
 ├── recommender.py         Hybrid recommender for the Trending Destinations cards (numpy)
 ├── mock_data.py           Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
 ├── views/
+│   ├── auth.py                   Sign-in page, sign up / in / out, Google (Authlib), prototype-bar demo switch
 │   ├── restaurant_dashboard.py   Clean Restaurant Dashboard + hours, bookings, cancellation requests, promote, Book table
 │   ├── restaurant_menu.py        Menu Management + inline/bulk prices, availability, offers, alert
 │   ├── hotel_dashboard.py        Hotel Owner Dashboard + rates, booking alerts, cancellations + fees, desk payments, room status
 │   └── owner_context.py          Template data shared by both restaurant screens
 ├── templates/
 │   ├── base.html                 Phone frame, prototype bar, screen-reader bar, bottom nav, toasts, updates
+│   ├── login.html                Sign in / Create account / Continue with Google
 │   ├── _macros.html              Icons, landmark illustrations, destination card, trip form, why-panel
 │   ├── _modals.html              Profile, Password, Share, Calendar [12], Invite, Remove destination, City picker, Map, Reviews
 │   ├── _reviews.html             Reviews block (traveller sheet + owner Guest Reviews card)
@@ -301,22 +341,29 @@ TravelCompanion/
 ├── tests/                        pytest suite: unit/, integration/, regression/, e2e/ (+ conftest.py fixtures)
 ├── check_app.py                  Original script-style checks (kept for now)
 ├── pytest.ini                    Test paths; browser tests opt-in with -m e2e
-├── requirements.txt              Flask, numpy
+├── requirements.txt              Flask, numpy, Authlib, requests, python-dotenv
+├── .env.example                  OTC_SECRET, GOOGLE_CLIENT_ID / SECRET, OTC_DEMO, ... (copy to .env)
 └── requirements-dev.txt          + pytest, playwright (tests only)
 ```
 
 ### How state works
 
-`state.py` keeps one `TripState` per browser session in server memory. All three roles share it, so the links between them can be shown in one browser.
+`state.py` has two kinds of state:
 
-- **Traveller:** `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `max_budget_pkr`, `saved_itinerary`, `payments`, `accessibility_mode`, `sidebar_open`, `selected_date`. A block ticked from a Trending card carries `trending` (the card ids) and `quick_add` (what the + itself added).
-- **Restaurant:** `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `menu_items`, `popular_dishes`, `active_offers`, `active_promotions`, `booking_notification_visible`.
-- **Hotel:** `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`.
-- **Shared:** `active_role`, `traveller_updates`, `edit_mode`, `active_leg`, `offline_mode`, `guest`, `calendar_synced`, `invites`, `share_token`.
+- **`TripState`, one per traveller.** A guest's lives in server memory for their browser session. A signed-in traveller's is saved as JSON in SQLite (`trips` table) after every change, and loaded again after a restart.
+- **`World`, one for everybody:** the restaurant, the hotel and all reviews, saved in SQLite (`world` table). `TripState` exposes its fields under the same names (`state.hotel_bookings`, `state.menu_items`, ...), so owner and traveller code read the same data.
+
+Each owner booking stores which traveller made it (`traveller`), so the owner's answer reaches that traveller's itinerary, payments and updates, whichever browser they use.
+
+- **Traveller (`TripState`):** `start_date`, `end_date`, `from_city`, `to_city`, `adults`, `children_under_10`, `max_budget_pkr`, `saved_itinerary`, `payments`, `accessibility_mode`, `sidebar_open`, `selected_date`. A block ticked from a Trending card carries `trending` (the card ids) and `quick_add` (what the + itself added).
+- **Restaurant (`World`):** `restaurant_profile`, `operating_hours`, `recent_orders`, `current_bookings`, `menu_items`, `popular_dishes`, `active_offers`, `active_promotions`, `booking_notification_visible`.
+- **Hotel (`World`):** `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_bookings`, `hotel_rate_date`.
+- **Reviews (`World`):** `user_reviews` (each with its `author`), `review_replies`.
+- **Per traveller, other:** `active_role`, `traveller_updates`, `helpful_votes`, `edit_mode`, `active_leg`, `offline_mode`, `guest`, `profile` (from the account), `calendar_synced`, `invites`, `share_token`.
 
 **Booking statuses.** Hotel bookings and restaurant tables go *Pending* → *Confirmed* / *Declined*. When the traveller removes a booked destination they become *Cancel requested* (the previous status is kept in `cancel_prev`, and a hotel room stays held), then *Cancelled* if the owner approves or back to the previous status if the owner keeps it. A hotel cancellation may set `cancel_fee`, which adds a *Due* entry to `payments`; paying it (mock) marks it *Paid* with a receipt. Walk-in rooms and phone bookings use `paid_at_desk`.
 
-Every button calls a JSON endpoint. The endpoint changes the `TripState` and returns the new values, and the page updates in place. Layout-heavy changes, such as edit mode or deleting a block, reload the page and keep the scroll position. Restarting the server clears all sessions; in production a database would replace the in-memory store.
+Every button calls a JSON endpoint. The endpoint changes the `TripState` and returns the new values, and the page updates in place. Layout-heavy changes, such as edit mode or deleting a block, reload the page and keep the scroll position. Restarting the server keeps accounts, signed-in travellers' trips and the shared restaurant + hotel (SQLite); only guests' trips are lost.
 
 ---
 
@@ -347,9 +394,10 @@ Every button calls a JSON endpoint. The endpoint changes the `TripState` and ret
 | Hotel: notifications for new bookings             | Bell + Incoming Booking Alerts (accept / decline / view)                                                                                                                                         |
 | Traveller: hear back from owners                  | *Awaiting* → *Confirmed / Declined by hotel or restaurant* + update banner                                                                                                                  |
 | Remove a destination / cancel a booking           | Un-tick a card or delete a block: Remove / Edit booking instead / Keep sheet; live bookings become cancellation requests the owner approves or keeps                                        |
+| Accounts (FR9)                                    | Sign up / sign in with hashed passwords or Google; trip saved to the account; owner-only dashboards; guests browse and plan                     |
 | Cancellation fee + payment                        | Hotel approves with no charge, full charge or custom fee; traveller pays in **Payments** (mock, non-refundable); walk-in / phone guests marked *paid at desk*                                |
 
-Out of scope by design: Admin screens, real payments (a mock **Pay** button stands in, with no external API), real accounts.
+Out of scope by design: Admin screens, real payments (a mock **Pay** button stands in, with no external API), email verification and password-reset emails.
 
 ---
 
@@ -371,7 +419,7 @@ pytest -m e2e          # opt-in browser tests (needs: python -m playwright insta
 | Regression | `tests/regression/` | One test per bug that was found and fixed, so it can't come back. |
 | End-to-end | `tests/e2e/` | Real headless Chromium clicking through untick → Remove / Edit booking / Keep, the trash icon, the hotel's cancellation fee, the mock Pay sheet, table cancellation and walk-in desk payment. Fails on any console error or browser dialog. |
 
-Each test gets its own session (a fresh `TripState`), so tests don't depend on each other or on their order. Shared fixtures, such as a confirmed Margalla View booking or a booked table, live in `tests/conftest.py`.
+Each test gets its own browser session, a fresh temporary database (only the demo accounts) and a fresh shared restaurant + hotel, so tests don't depend on each other or on their order. Tests marked `@pytest.mark.signed_in` start signed in as the demo traveller. Most feature tests run with the owner-login check off; `tests/integration/test_auth.py` and the browser tests run with it on, and cover sign-up, sign-in, hashing, owner-only access, two browsers (traveller + owner), restarts, the demo switch and Google (with a fake Google). Tests use a cheap password hash and skip disk syncs (`OTC_HASH_METHOD`, `OTC_DB_FAST`) only to run fast. Shared fixtures, such as a confirmed Margalla View booking or a booked table, live in `tests/conftest.py`.
 
 Known bugs are kept as tests marked `xfail(strict=True)`, with the reason in the marker; `pytest -rx` lists them (none at the moment). When a bug is fixed, its test starts reporting a failure until the marker is removed, so the fix can't go unnoticed, and the bug gets a test in `tests/regression/`.
 
@@ -394,9 +442,11 @@ The original quick check, kept for now: 186 checks in one script, run in order a
 
 ## Deployment notes
 
-- **One worker process only.** Data lives in server memory, so several workers would each keep their own copy. With gunicorn: `gunicorn app:app --workers 1 --threads 4`.
-- **Set `OTC_SECRET`** to a long random string. It signs each visitor's session cookie.
-- **Restarts reset the data.** Each visitor gets their own session, which starts from the sample data.
+- **Set `OTC_DEMO=0`** for real use: no demo accounts on the sign-in page, no prototype-bar role switch, and **Reset** only resets your own trip.
+- **Set `OTC_SECRET`** to a long random string (`python -c "import secrets; print(secrets.token_hex(32))"`). It signs the login cookie; with `OTC_DEMO=0` the app refuses to start without it.
+- **Behind HTTPS, set `OTC_SECURE_COOKIES=1`** so the login cookie is only sent over HTTPS. Cookies are already `HttpOnly` and `SameSite=Lax`, and the API only accepts JSON, which together block cross-site form posts.
+- **One worker process only.** The shared restaurant + hotel are kept in memory and saved to SQLite after each change, so several workers would overwrite each other. With gunicorn: `gunicorn app:app --workers 1 --threads 4`.
+- **Back up `instance/travel.db`** (or point `OTC_DB` at a persistent disk): it holds the accounts, saved trips and the shared restaurant + hotel. Guests' trips are in memory and are lost on restart.
 
 ## Assumptions
 
@@ -405,6 +455,7 @@ The original quick check, kept for now: 186 checks in one script, run in order a
 - **Row tick boxes** in Menu Mgmt select rows for Change Price / Promote / Release Offer; each row also has its own Available switch.
 - **Fish Fry, Steamy Kebab, Cold drink and Shake** (from Popular Dishes and Recent Orders) sit behind **More**, so order bills add up from menu prices.
 - **Hotel rates** are in PKR (the sketch shows $), and booking dates are relative to today (sketch: Dec 3 and Dec 4–6). "Rm 12" on the sketch is read as Rm 112.
+- **Accounts:** new sign-ups are travellers; the two owner accounts are created with the app (there is one restaurant and one hotel). There is no email verification or password-reset email yet.
 - **Payments** are mock and hotel-only. Pre-booking and the hotel confirming charge nothing; the only charge is a cancellation fee the hotel chooses when approving (none, the full stay, or a custom amount up to the stay total). Paid fees are not refunded. Restaurant tables are never charged.
 - **Walk-in and phone guests** pay at the hotel desk (cash or cheque), so the owner records it with **Mark paid at desk**; only online guests use the in-app **Pay** button.
 - **Un-ticking a card always asks first**, even when only the + is in that stop, so nothing is removed by a stray tap.

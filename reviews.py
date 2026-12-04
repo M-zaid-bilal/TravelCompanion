@@ -153,8 +153,8 @@ def all_reviews(state, kind, listing_id):
     out = []
     for r in seed_reviews(kind, listing_id):
         out.append(dict(r, date=_date_from_days_ago(r["days_ago"]), mine=False))
-    for r in state.user_reviews.get(listing_id, []):
-        out.append(dict(r, mine=True, helpful=0))
+    for r in state.user_reviews.get(listing_id, []):          # every traveller's reviews (shared)
+        out.append(dict(r, mine=r.get("author") == state.owner_key, helpful=0))
     for r in out:
         r["reply"] = state.review_replies.get(r["id"])
         r["voted"] = r["id"] in state.helpful_votes
@@ -278,19 +278,25 @@ def add_review(state, kind, listing_id, stars, text, trip_type):
         return None, f"Reviews can be up to {TEXT_MAX} characters."
     if trip_type not in TRIP_TYPES:
         return None, "Choose who you travelled with."
-    if state.user_reviews.get(listing_id):
+    if own_reviews(state, listing_id):
         return None, f"You have already reviewed {item['name']}. Delete it first to write a new one."
     review = {"id": f"rv-u-{uuid.uuid4().hex[:8]}", "user": display_name(state.profile.get("name")),
+              "author": state.owner_key,
               "stars": stars, "trip_type": trip_type, "text": text, "date": dt.date.today().isoformat()}
     state.user_reviews.setdefault(listing_id, []).append(review)
     return review, None
 
 
+def own_reviews(state, listing_id):
+    """Reviews of this listing written by this traveller."""
+    return [r for r in state.user_reviews.get(listing_id, []) if r.get("author") == state.owner_key]
+
+
 def remove_review(state, listing_id, review_id):
-    mine = state.user_reviews.get(listing_id, [])
-    keep = [r for r in mine if r["id"] != review_id]
-    if len(keep) == len(mine):
+    everyone = state.user_reviews.get(listing_id, [])
+    if not any(r["id"] == review_id for r in own_reviews(state, listing_id)):
         return "That review is not yours to delete."
+    keep = [r for r in everyone if r["id"] != review_id]
     state.user_reviews[listing_id] = keep
     state.review_replies.pop(review_id, None)
     return None
@@ -337,6 +343,6 @@ def template_context(state, kind, listing_id, owner=False, sort="recent", trip="
         "rv_more": max(0, len(items) - limit) if limit else 0,
         "rv_sort": sort if sort in SORTS else "recent", "rv_trip": trip, "rv_stars": stars, "rv_owner": owner,
         "rv_limit": limit, "rv_sorts": SORTS, "rv_trip_types": TRIP_TYPES,
-        "rv_mine": bool(state.user_reviews.get(listing_id)), "rv_text_max": TEXT_MAX,
+        "rv_mine": bool(own_reviews(state, listing_id)), "rv_text_max": TEXT_MAX,
         "party_type": party_trip_type(state),
     }

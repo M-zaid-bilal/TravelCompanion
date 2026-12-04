@@ -31,6 +31,7 @@ def test_root_redirects_to_the_owner_dashboard_last_viewed(client, owner_page, t
     assert resp.status_code == 302 and resp.headers["Location"].endswith(target)
 
 
+@pytest.mark.signed_in
 def test_share_page_renders_read_only_copy(api):
     code, body = api.post("/api/share")
     html = api.page("/share/" + body["token"])

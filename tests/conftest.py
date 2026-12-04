@@ -12,13 +12,47 @@ own fresh TripState (see helpers.current_state). Tests never depend on order.
 """
 
 import datetime as dt
+import os
+import tempfile
 
 import pytest
 
-from app import app as flask_app
-from state import TripState, get_state
+# Tests never touch instance/travel.db: point the app at a throwaway database before importing it.
+os.environ["OTC_DB"] = os.path.join(tempfile.mkdtemp(prefix="otc-tests-"), "test.db")
+os.environ.setdefault("OTC_DEMO", "1")
+# Real use hashes passwords with scrypt (slow on purpose); tests use a cheap method so they run fast.
+os.environ.setdefault("OTC_HASH_METHOD", "pbkdf2:sha256:1000")
+os.environ.setdefault("OTC_DB_FAST", "1")
+
+import db  # noqa: E402
+import state as state_store  # noqa: E402
+from app import app as flask_app  # noqa: E402
+from state import TripState  # noqa: E402
+
+from support import DEMO_TRAVELLER, live_state  # noqa: E402
 
 TODAY = dt.date.today()
+
+
+# ---------------------------------------------------------------------------
+# Isolation: every test starts with a fresh database, sessions and shared world
+# ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def fresh_world():
+    db.wipe_db()                    # only the demo accounts remain
+    state_store.forget_all()        # no guest / account states in memory
+    state_store.reset_world()       # the sample restaurant + hotel
+    # Most tests exercise features, not access control: owner screens are open unless a
+    # test asks for the real check with the owner_login fixture.
+    flask_app.config.update(OWNER_LOGIN_REQUIRED=False, DEMO_MODE=True)
+    yield
+    flask_app.config.update(OWNER_LOGIN_REQUIRED=True)
+
+
+@pytest.fixture
+def owner_login():
+    """Turn on the real check: /restaurant and /hotel need that owner signed in."""
+    flask_app.config["OWNER_LOGIN_REQUIRED"] = True
 
 
 # ---------------------------------------------------------------------------
@@ -68,8 +102,13 @@ def app():
 
 
 @pytest.fixture
-def client(app):
+def client(app, request):
+    """A browser. Tests marked @pytest.mark.signed_in start signed in as the demo traveller."""
     with app.test_client() as c:
+        if request.node.get_closest_marker("signed_in"):
+            c.get("/minimal")
+            resp = c.post("/api/auth/login", json=DEMO_TRAVELLER)
+            assert resp.get_json()["ok"], resp.get_json()
         yield c
 
 
@@ -81,9 +120,7 @@ def api(client):
 @pytest.fixture
 def state(client):
     """The TripState behind this test's session (same object the endpoints change)."""
-    client.get("/minimal")                      # creates the session id
-    with client.session_transaction() as sess:
-        return get_state(sess["sid"])
+    return live_state(client)
 
 
 @pytest.fixture
@@ -91,8 +128,7 @@ def empty_state(api):
     """This session, reset to an empty itinerary."""
     api.client.get("/minimal")                  # create the session first: /api/reset reuses its id
     api.post("/api/reset", empty=True)
-    with api.client.session_transaction() as sess:
-        return get_state(sess["sid"])
+    return live_state(api.client)
 
 
 # ---------------------------------------------------------------------------

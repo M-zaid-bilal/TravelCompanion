@@ -233,6 +233,18 @@ def validate_trip(data):
     return errors
 
 
+def password_problem(password, confirm=None):
+    """None when the password is acceptable (8+ characters with letters and a number), else why not."""
+    password = password or ""
+    if len(password) < 8 or not re.search(r"\d", password) or not re.search(r"[A-Za-z]", password):
+        return "Password needs at least 8 characters with letters and a number."
+    if len(password) > 128:
+        return "Password can be at most 128 characters."
+    if confirm is not None and password != confirm:
+        return "Password and confirmation do not match."
+    return None
+
+
 def validate_password(current_saved, current, new, confirm):
     if current != current_saved:
         return "Current password is incorrect."

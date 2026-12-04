@@ -6,3 +6,7 @@ venv/
 .DS_Store
 .idea/
 .vscode/
+
+# Local database (accounts, saved trips, shared restaurant + hotel)
+instance/
+*.db

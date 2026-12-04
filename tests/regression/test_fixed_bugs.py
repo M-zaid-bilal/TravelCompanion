@@ -148,10 +148,9 @@ CAMPING_CITIES = ["gilgit", "swat", "naran", "islamabad"]
 
 def _search_for(api, adults, children):
     import stay_service as ss
-    from state import get_state
+    from support import live_state
     api.post("/api/trip", adults=adults, children_under_10=children)
-    with api.client.session_transaction() as sess:
-        st = get_state(sess["sid"])
+    st = live_state(api.client)
     return lambda city, sort: ss.search(st, city, sort=sort)
 
 

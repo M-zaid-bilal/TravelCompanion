@@ -10,6 +10,9 @@ REVIEW = {"kind": "stay", "id": "isb-margalla", "stars": 1, "trip_type": "Family
           "text": "Room was not ready at check-in <script>x</script>"}
 
 
+# Sharing, inviting, calendar sync, profile, password and writing reviews need an account.
+pytestmark = pytest.mark.signed_in
+
 @pytest.fixture
 def my_review(api, state):
     """This traveller's review of Margalla View Hotel; returns its id."""
@@ -143,7 +146,7 @@ def test_deleting_a_review_also_drops_its_owner_reply(api, state, my_review):
 
 
 def test_guests_can_read_but_not_write_reviews(api, state):
-    api.post("/api/auth", action="signout")
+    api.post("/api/auth/logout")
     code, body = api.post("/api/reviews", {**REVIEW, "id": "isb-serena", "text": "Guest trying to post"})
     assert code == 401
     assert api.page("/reviews/stay/isb-serena")

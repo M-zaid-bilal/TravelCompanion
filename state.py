@@ -2,23 +2,35 @@
 state.py
 Server-side session state for the Customer prototype.
 
-Each browser gets a session id (stored in Flask's signed cookie). The actual
-TripState lives in an in-memory store on the server, so the itinerary can grow
-without hitting the 4 KB cookie limit. Restarting the server resets everything.
+Two kinds of state:
+
+  TripState  one per traveller: trip inputs, itinerary, payments, updates, UI.
+             A guest's lives in server memory (keyed by the session id); a
+             signed-in traveller's is saved to SQLite with their account (db.py).
+  World      ONE shared restaurant + hotel + reviews for everybody, also saved
+             to SQLite. TripState exposes its fields under the same names
+             (state.hotel_bookings, state.menu_items, ...), so owner screens and
+             traveller screens see the same data, even in different browsers.
+
+Bookings remember which traveller made them ("traveller" key), so an owner's
+answer is delivered to that traveller's itinerary, wherever they are signed in.
 
 This module also owns every itinerary mutation (quick-add, add stay, add day
 item, edit notes ...) so that app.py stays a thin routing layer.
 """
 
 import copy
+import dataclasses
 import datetime as dt
 import secrets
 import uuid
 from dataclasses import dataclass, field
 
+import db
+
 import restaurant_service as rs
 import hotel_service as hs
-from mock_data import (CITIES, CURRENT_BOOKINGS, DEFAULT_PROFILE, HOTEL_BOOKINGS, HOTEL_PROFILE, HOTEL_ROOMS, MENU,
+from mock_data import (CITIES, CURRENT_BOOKINGS, HOTEL_BOOKINGS, HOTEL_PROFILE, HOTEL_ROOMS, MENU,
                        OPERATING_HOURS, POPULAR_DISHES, RECENT_ORDERS, RESTAURANT_PROFILE, ROOM_TYPES,
                        SEED_OWNER_REPLIES, all_dining, all_sights, all_stays, trending_by_id)
 
@@ -133,6 +145,54 @@ def empty_itinerary():
 # ---------------------------------------------------------------------------
 # Trip state
 # ---------------------------------------------------------------------------
+GUEST_PROFILE = {"name": "Guest", "email": "", "phone": "", "member_since": ""}
+
+
+@dataclass
+class World:
+    """The one shared restaurant (Ali's Kitchen) and hotel (Margalla View), plus every
+    traveller's reviews and the owners' replies. Saved to SQLite (db.py)."""
+    # ----- Restaurant Owner (Vendor) side ----------------------------------
+    restaurant_profile: dict = field(default_factory=lambda: dict(RESTAURANT_PROFILE))
+    operating_hours: list = field(default_factory=lambda: copy.deepcopy(OPERATING_HOURS))
+    recent_orders: list = field(default_factory=lambda: copy.deepcopy(RECENT_ORDERS))
+    current_bookings: list = field(default_factory=seed_bookings)
+    menu_items: list = field(default_factory=lambda: copy.deepcopy(MENU))
+    popular_dishes: list = field(default_factory=lambda: copy.deepcopy(POPULAR_DISHES))
+    active_offers: list = field(default_factory=list)
+    active_promotions: list = field(default_factory=list)
+    booking_notification_visible: bool = True
+    booking_notification_id: str = "bk-3"             # booking shown in the live alert card
+    # ----- Hotel Owner side -------------------------------------------------
+    hotel_profile: dict = field(default_factory=lambda: dict(HOTEL_PROFILE))
+    hotel_rooms: list = field(default_factory=lambda: copy.deepcopy(HOTEL_ROOMS))
+    room_rates: dict = field(default_factory=lambda: {t["id"]: t["base_rate"] for t in ROOM_TYPES})
+    daily_rates: dict = field(default_factory=dict)    # {"2026-12-05": {"standard": 13000, ...}}
+    hotel_bookings: list = field(default_factory=seed_hotel_bookings)
+    hotel_rate_date: str = field(default_factory=lambda: dt.date.today().isoformat())
+    # ----- Reviews (stays + restaurants, see reviews.py) -------------------
+    user_reviews: dict = field(default_factory=dict)       # {listing_id: [review, ...]}, each with its "author"
+    review_replies: dict = field(default_factory=seed_replies)  # {review_id: {"text", "date"}} from owners
+
+    def to_dict(self):
+        return dataclasses.asdict(self)
+
+    @classmethod
+    def from_dict(cls, data):
+        names = {f.name for f in dataclasses.fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in names})
+
+
+WORLD_FIELDS = tuple(f.name for f in dataclasses.fields(World))
+WORLD = World()
+
+
+def _shared(name):
+    """A TripState attribute that reads and writes the shared World (state.hotel_bookings, ...)."""
+    return property(lambda self: getattr(WORLD, name), lambda self, value: setattr(WORLD, name, value),
+                    doc=f"Shared: WORLD.{name}")
+
+
 @dataclass
 class TripState:
     start_date: str = field(default_factory=lambda: default_dates()[0])
@@ -158,43 +218,44 @@ class TripState:
     edit_mode: bool = False
     active_leg: str = ""
     offline_mode: bool = False
-    guest: bool = False
-    profile: dict = field(default_factory=lambda: dict(DEFAULT_PROFILE))
+    guest: bool = False                                # True while not signed in (set by the session store)
+    profile: dict = field(default_factory=lambda: dict(GUEST_PROFILE))   # name / email / phone of the account
     calendar_synced: bool = False
     calendar_synced_at: str = ""
     share_token: str = ""
     invites: list = field(default_factory=list)
     last_home: str = "minimal"
 
-    # ----- Restaurant Owner (Vendor) side ----------------------------------
-    active_role: str = "customer"                      # "customer" or "restaurant"
-    restaurant_profile: dict = field(default_factory=lambda: dict(RESTAURANT_PROFILE))
-    operating_hours: list = field(default_factory=lambda: copy.deepcopy(OPERATING_HOURS))
-    recent_orders: list = field(default_factory=lambda: copy.deepcopy(RECENT_ORDERS))
-    current_bookings: list = field(default_factory=seed_bookings)
-    menu_items: list = field(default_factory=lambda: copy.deepcopy(MENU))
-    popular_dishes: list = field(default_factory=lambda: copy.deepcopy(POPULAR_DISHES))
-    active_offers: list = field(default_factory=list)
-    active_promotions: list = field(default_factory=list)
-    booking_notification_visible: bool = True
-    booking_notification_id: str = "bk-3"             # booking shown in the live alert card
-
-    # ----- Hotel Owner side -------------------------------------------------
-    hotel_profile: dict = field(default_factory=lambda: dict(HOTEL_PROFILE))
-    hotel_rooms: list = field(default_factory=lambda: copy.deepcopy(HOTEL_ROOMS))
-    room_rates: dict = field(default_factory=lambda: {t["id"]: t["base_rate"] for t in ROOM_TYPES})
-    daily_rates: dict = field(default_factory=dict)    # {"2026-12-05": {"standard": 13000, ...}}
-    hotel_bookings: list = field(default_factory=seed_hotel_bookings)
-    hotel_rate_date: str = field(default_factory=lambda: dt.date.today().isoformat())
+    active_role: str = "customer"                      # side last looked at: customer / restaurant / hotel
 
     # ----- Owner -> traveller updates --------------------------------------
     payments: list = field(default_factory=list)            # traveller's charges, newest first (mock, no real money)
     traveller_updates: list = field(default_factory=list)   # newest first: {id, text, tone, link, read}
+    helpful_votes: set = field(default_factory=set)         # review ids this traveller marked helpful
 
-    # ----- Reviews (stays + restaurants, see reviews.py) -------------------
-    user_reviews: dict = field(default_factory=dict)       # {listing_id: [review, ...]} written by this traveller
-    review_replies: dict = field(default_factory=seed_replies)  # {review_id: {"text", "date"}} from owners
-    helpful_votes: set = field(default_factory=set)        # review ids this traveller marked helpful
+    # Who this state belongs to: "u:<user id>", "s:<session id>" (guest), or a one-off id.
+    # Bookings and reviews store it so owner answers reach the right traveller.
+    owner_key: str = field(default_factory=lambda: "t:" + uuid.uuid4().hex[:10], compare=False)
+
+    # ----- The shared restaurant + hotel + reviews (World), under the same names as before -----
+    restaurant_profile = _shared("restaurant_profile")
+    operating_hours = _shared("operating_hours")
+    recent_orders = _shared("recent_orders")
+    current_bookings = _shared("current_bookings")
+    menu_items = _shared("menu_items")
+    popular_dishes = _shared("popular_dishes")
+    active_offers = _shared("active_offers")
+    active_promotions = _shared("active_promotions")
+    booking_notification_visible = _shared("booking_notification_visible")
+    booking_notification_id = _shared("booking_notification_id")
+    hotel_profile = _shared("hotel_profile")
+    hotel_rooms = _shared("hotel_rooms")
+    room_rates = _shared("room_rates")
+    daily_rates = _shared("daily_rates")
+    hotel_bookings = _shared("hotel_bookings")
+    hotel_rate_date = _shared("hotel_rate_date")
+    user_reviews = _shared("user_reviews")
+    review_replies = _shared("review_replies")
 
     # ----- read helpers -----------------------------------------------------
     @property
@@ -903,10 +964,11 @@ class TripState:
 
     def tell_traveller_table_reopened(self, booking):
         """Owner moved a traveller's table back to Pending: the itinerary waits again."""
-        if not booking.get("from_traveller") or self.set_itinerary_status(booking["id"], "Awaiting restaurant") is None:
+        traveller = self.traveller_for(booking)
+        if not traveller or traveller.set_itinerary_status(booking["id"], "Awaiting restaurant") is None:
             return
         when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
-        self.notify_traveller(f"{self.restaurant_profile['name']} has not confirmed your table for {booking['party']} "
+        traveller.notify_traveller(f"{self.restaurant_profile['name']} has not confirmed your table for {booking['party']} "
                               f"on {when} yet. You'll be told when they answer.", "bad")
 
     def add_booking(self, name, party, phone, date, time, source="App", from_traveller=False):
@@ -916,6 +978,8 @@ class TripState:
         booking = {"id": new_id("bk"), "name": name, "party": party, "phone": phone,
                    "date": date, "time": time, "status": "Pending", "source": source,
                    "from_traveller": from_traveller}
+        if from_traveller:
+            booking["traveller"] = self.owner_key       # the owner's answer is delivered to this traveller
         self.current_bookings.append(booking)
         self.current_bookings.sort(key=lambda b: (b["date"], b["time"]))
         self.booking_notification_id = booking["id"]
@@ -935,15 +999,16 @@ class TripState:
         """Restaurant owner answered: update the traveller's itinerary item and notify them."""
         if not booking.get("from_traveller") or booking["status"] not in ("Confirmed", "Declined"):
             return
+        traveller = self.traveller_for(booking)
         status = "Confirmed by restaurant" if booking["status"] == "Confirmed" else "Declined by restaurant"
-        if self.set_itinerary_status(booking["id"], status) is None:
+        if not traveller or traveller.set_itinerary_status(booking["id"], status) is None:
             return
         when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
         name = self.restaurant_profile["name"]
         if booking["status"] == "Confirmed":
-            self.notify_traveller(f"{name} confirmed your table for {booking['party']} on {when}.", "good")
+            traveller.notify_traveller(f"{name} confirmed your table for {booking['party']} on {when}.", "good")
         else:
-            self.notify_traveller(f"{name} couldn't take your table for {booking['party']} on {when}. "
+            traveller.notify_traveller(f"{name} couldn't take your table for {booking['party']} on {when}. "
                                   "Try another time or restaurant.", "bad")
 
     def decide_table_cancellation(self, booking_id, approve):
@@ -954,16 +1019,17 @@ class TripState:
         prev = booking.pop("cancel_prev", "Confirmed")
         when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
         name = self.restaurant_profile["name"]
+        traveller = self.traveller_for(booking)
         if approve:
             booking["status"] = "Cancelled"
-            if self._drop_cancelled_item(booking_id) is not None:
-                self.notify_traveller(f"{name} cancelled your table for {booking['party']} on {when}. "
+            if traveller and traveller._drop_cancelled_item(booking_id) is not None:
+                traveller.notify_traveller(f"{name} cancelled your table for {booking['party']} on {when}. "
                                       "It has been removed from your itinerary.", "good")
         else:
             booking["status"] = prev
             text = "Confirmed by restaurant" if prev == "Confirmed" else "Awaiting restaurant"
-            if self._restore_after_kept(booking_id, text) is not None:
-                self.notify_traveller(f"{name} could not cancel your table for {booking['party']} on {when}. "
+            if traveller and traveller._restore_after_kept(booking_id, text) is not None:
+                traveller.notify_traveller(f"{name} could not cancel your table for {booking['party']} on {when}. "
                                       "It is still booked and back in your itinerary.", "bad")
         return booking
 
@@ -1073,6 +1139,7 @@ class TripState:
         start, end = hs.booking_dates(booking)
         dates = f"{start.strftime('%d %b')}–{end.strftime('%d %b')}"
         name = self.hotel_profile["name"]
+        traveller = self.traveller_for(booking)
         if approve:
             booking["status"] = "Cancelled"
             booking["cancel_fee"] = int(fee or 0)
@@ -1084,21 +1151,22 @@ class TripState:
                            "what": f"Cancellation fee · Rm {booking['room']}, {dates}",
                            "amount": booking["cancel_fee"], "status": "Due",
                            "created": dt.date.today().isoformat(), "paid_on": None, "receipt": None}
-                self.payments.insert(0, payment)
+                if traveller:
+                    traveller.payments.insert(0, payment)   # the guest pays it in their own app
                 booking["payment_id"] = payment["id"]
-            in_itinerary = self._drop_cancelled_item(booking_id) is not None
-            if in_itinerary and booking["cancel_fee"]:
-                self.notify_traveller(f"{name} cancelled your stay, Rm {booking['room']}, {dates}, with a "
+            in_itinerary = traveller is not None and traveller._drop_cancelled_item(booking_id) is not None
+            if traveller is not None and in_itinerary and booking["cancel_fee"]:
+                traveller.notify_traveller(f"{name} cancelled your stay, Rm {booking['room']}, {dates}, with a "
                                       f"cancellation fee of PKR {booking['cancel_fee']:,}. Pay it under "
                                       "Payments in your itinerary.", "bad")
-            elif in_itinerary:
-                self.notify_traveller(f"{name} cancelled your stay, Rm {booking['room']}, {dates}, at no charge. "
+            elif traveller is not None and in_itinerary:
+                traveller.notify_traveller(f"{name} cancelled your stay, Rm {booking['room']}, {dates}, at no charge. "
                                       "It has been removed from your itinerary.", "good")
         else:
             booking["status"] = prev
             text = "Confirmed by hotel" if prev == "Confirmed" else "Awaiting hotel"
-            if self._restore_after_kept(booking_id, text) is not None:
-                self.notify_traveller(f"{name} could not cancel your stay, Rm {booking['room']}, {dates}. "
+            if traveller and traveller._restore_after_kept(booking_id, text) is not None:
+                traveller.notify_traveller(f"{name} could not cancel your stay, Rm {booking['room']}, {dates}. "
                                       "It is still booked and back in your itinerary.", "bad")
         return booking
 
@@ -1136,15 +1204,16 @@ class TripState:
     def tell_traveller_about_stay(self, booking):
         """Hotel owner answered: update the traveller's itinerary stay and notify them."""
         status = "Confirmed by hotel" if booking["status"] == "Confirmed" else "Declined by hotel"
-        if self.set_itinerary_status(booking["id"], status) is None:
-            return                              # sample bookings are not in this traveller's itinerary
+        traveller = self.traveller_for(booking)
+        if not traveller or traveller.set_itinerary_status(booking["id"], status) is None:
+            return                              # sample bookings have no traveller in the app
         start, end = hs.booking_dates(booking)
         dates = f"{start.strftime('%d %b')}–{end.strftime('%d %b')}"
         name = self.hotel_profile["name"]
         if booking["status"] == "Confirmed":
-            self.notify_traveller(f"{name} confirmed your stay, Rm {booking['room']}, {dates}.", "good")
+            traveller.notify_traveller(f"{name} confirmed your stay, Rm {booking['room']}, {dates}.", "good")
         else:
-            self.notify_traveller(f"{name} couldn't confirm your stay for {dates}. "
+            traveller.notify_traveller(f"{name} couldn't confirm your stay for {dates}. "
                                   "Pick another hotel in Search → Stays.", "bad")
 
     # ======================================================================
@@ -1162,6 +1231,18 @@ class TripState:
                     event["status"] = status
                     return block
         return None
+
+    def traveller_for(self, booking):
+        """The TripState of the traveller who made an owner booking (None for sample / phone bookings)."""
+        key = booking.get("traveller")
+        if not key:
+            return None
+        if key == self.owner_key:
+            return self
+        traveller = state_for_key(key)
+        if traveller is not None:
+            _TOUCHED.add(key)                    # saved after the request (db) if it's an account
+        return traveller
 
     def notify_traveller(self, text, tone):
         self.traveller_updates.insert(0, {"id": new_id("n"), "text": text, "tone": tone, "read": False})
@@ -1183,42 +1264,201 @@ class TripState:
         room = rooms[0]
         booking = {"id": new_id("hb"), "guest": guest, "room": room["number"], "type": type_id,
                    "start": start_iso, "nights": nights, "phone": phone, "status": "Pending", "source": source}
+        if source == "Online":
+            booking["traveller"] = self.owner_key        # the hotel's answer is delivered to this traveller
         self.hotel_bookings.insert(0, booking)
         if hs.covers_today(booking):
             room["status"] = "held"
         return booking
 
 
-# ---------------------------------------------------------------------------
-# In-memory store
-# ---------------------------------------------------------------------------
-_STORE = {}
-_SHARE_TOKENS = {}
+assert all(isinstance(getattr(TripState, n, None), property) for n in WORLD_FIELDS), "every World field needs _shared()"
+
+TRIP_FIELDS = tuple(f.name for f in dataclasses.fields(TripState) if f.name != "owner_key")
 
 
-def get_state(sid):
-    if sid not in _STORE:
-        _STORE[sid] = TripState()
-    return _STORE[sid]
+def trip_to_dict(state):
+    data = {name: copy.deepcopy(getattr(state, name)) for name in TRIP_FIELDS}
+    data["helpful_votes"] = sorted(state.helpful_votes)
+    return data
 
 
-def reset_state(sid, empty=False):
-    state = TripState()
-    if empty:
-        state.saved_itinerary = empty_itinerary()
-        state.selected_date = state.start_date
-    _STORE[sid] = state
+def trip_from_dict(data):
+    state = TripState(**{k: v for k, v in data.items() if k in TRIP_FIELDS})
+    state.helpful_votes = set(state.helpful_votes)
+    state.rec_history = [tuple(x) for x in state.rec_history]
     return state
 
 
-def create_share_token(sid):
-    state = get_state(sid)
+# ---------------------------------------------------------------------------
+# Shared world
+# ---------------------------------------------------------------------------
+def load_world():
+    """Start-up: the shared restaurant / hotel from SQLite (first start: the sample data)."""
+    global WORLD
+    data = db.load_world()
+    WORLD = World.from_dict(data) if data else World()
+    if not data:
+        db.save_world(WORLD.to_dict())
+
+
+def save_world():
+    db.save_world(WORLD.to_dict())
+
+
+def reset_world():
+    """Demo reset: the restaurant and hotel go back to the sample data."""
+    global WORLD
+    WORLD = World()
+    save_world()
+
+
+# ---------------------------------------------------------------------------
+# Traveller states: guests in memory (by session id), accounts saved in SQLite
+# ---------------------------------------------------------------------------
+_GUESTS = {}        # session id -> TripState
+_USERS = {}         # user id -> TripState (loaded from / saved to db.trips)
+_SHARE_TOKENS = {}  # share token -> state key
+_TOUCHED = set()    # keys of states changed by someone else's request (an owner's answer)
+
+
+def _new_guest_state(sid, empty=False):
+    state = TripState(guest=True, owner_key=f"s:{sid}")
+    if empty:
+        state.saved_itinerary = empty_itinerary()
+        state.selected_date = state.start_date
+    return state
+
+
+def get_state(sid):
+    """A guest's state (not signed in), kept in memory for this browser session."""
+    if sid not in _GUESTS:
+        _GUESTS[sid] = _new_guest_state(sid)
+    return _GUESTS[sid]
+
+
+def reset_state(sid, empty=False):
+    _GUESTS[sid] = _new_guest_state(sid, empty)
+    return _GUESTS[sid]
+
+
+def _apply_user(state, user):
+    """The account's details are the source of truth for the profile."""
+    state.guest = False
+    state.owner_key = f"u:{user['id']}"
+    state.profile = {"name": user["name"], "email": user["email"], "phone": user["phone"],
+                     "member_since": (user["created_at"] or "")[:4], "role": user["role"],
+                     "google": bool(user.get("google_sub")), "has_password": bool(user.get("password_hash"))}
+    return state
+
+
+def state_for_user(user_id):
+    """A signed-in user's state: from memory, else from their saved trip, else None if no trip yet."""
+    if user_id in _USERS:
+        return _USERS[user_id]
+    user = db.find_user(user_id)
+    if not user:
+        return None
+    data = db.load_trip(user_id)
+    if data is None:
+        return None
+    _USERS[user_id] = _apply_user(trip_from_dict(data), user)
+    return _USERS[user_id]
+
+
+def attach_trip(user_id, guest_state=None):
+    """
+    Sign-in: returns (state, moved). The account's saved trip is used when it has one;
+    otherwise the guest's trip (if any) moves into the account, else a fresh trip starts.
+    """
+    user = db.find_user(user_id)
+    existing = state_for_user(user_id)
+    if existing is not None and (existing.blocks or guest_state is None):
+        return _apply_user(existing, user), False
+    if guest_state is not None:
+        moved = trip_from_dict(trip_to_dict(guest_state))
+        old_key = guest_state.owner_key
+    else:
+        moved, old_key = TripState(), None
+    state = _apply_user(moved, user)
+    if old_key:
+        _rekey_bookings(old_key, state.owner_key)
+    _USERS[user_id] = state
+    save_user_state(state)
+    return state, guest_state is not None
+
+
+def _rekey_bookings(old_key, new_key):
+    """The guest's bookings and reviews now belong to the account, so owner answers still arrive."""
+    for booking in WORLD.hotel_bookings + WORLD.current_bookings:
+        if booking.get("traveller") == old_key:
+            booking["traveller"] = new_key
+    for reviews in WORLD.user_reviews.values():
+        for review in reviews:
+            if review.get("author") == old_key:
+                review["author"] = new_key
+
+
+def save_user_state(state):
+    if state.owner_key.startswith("u:"):
+        db.save_trip(int(state.owner_key[2:]), trip_to_dict(state))
+
+
+def reset_user_state(user_id, empty=False):
+    state = _apply_user(TripState(), db.find_user(user_id))
+    if empty:
+        state.saved_itinerary = empty_itinerary()
+        state.selected_date = state.start_date
+    _USERS[user_id] = state
+    save_user_state(state)
+    return state
+
+
+def state_for_key(key):
+    if key.startswith("s:"):
+        return _GUESTS.get(key[2:])
+    if key.startswith("u:"):
+        return state_for_user(int(key[2:]))
+    return None
+
+
+def save_touched():
+    """After a request: save every account whose trip someone else's request changed."""
+    for key in list(_TOUCHED):
+        state = state_for_key(key)
+        if state is not None:
+            save_user_state(state)
+    _TOUCHED.clear()
+
+
+def forget_all():
+    """Tests / demo reset: drop every in-memory state (accounts reload from SQLite)."""
+    _GUESTS.clear()
+    _USERS.clear()
+    _SHARE_TOKENS.clear()
+    _TOUCHED.clear()
+
+
+def create_share_token(state):
     if not state.share_token:
         state.share_token = secrets.token_urlsafe(6)
-        _SHARE_TOKENS[state.share_token] = sid
+    _SHARE_TOKENS[state.share_token] = state.owner_key
+    save_user_state(state)
     return state.share_token
 
 
 def state_for_token(token):
-    sid = _SHARE_TOKENS.get(token)
-    return copy.deepcopy(_STORE[sid]) if sid in _STORE else None
+    key = _SHARE_TOKENS.get(token)
+    if key is None:                                  # after a restart: look through saved trips
+        for user_id in db.users_with_share_token(token):
+            key = f"u:{user_id}"
+            _SHARE_TOKENS[token] = key
+    state = state_for_key(key) if key else None
+    return copy.deepcopy(state) if state is not None and state.share_token == token else None
+
+
+def state_for_session(sid, uid=None):
+    """The trip a browser session sees: the signed-in account's, else the guest's."""
+    if uid:
+        return state_for_user(uid) or attach_trip(uid)[0]
+    return get_state(sid)

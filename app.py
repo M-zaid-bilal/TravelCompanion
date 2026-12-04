@@ -6,6 +6,10 @@ Pages render Jinja templates inside a simulated Android 14-17 phone frame.
 Every interactive control calls a small JSON endpoint under /api/..., which
 updates the server-side TripState (state.py) and returns the new values.
 
+Accounts (views/auth.py, db.py): sign up / sign in with a hashed password or
+Google. A signed-in traveller's trip and the shared restaurant + hotel are saved
+in SQLite (instance/travel.db). The owner dashboards need the owner signed in.
+
 Run:
     pip install -r requirements.txt
     python app.py            # then open http://127.0.0.1:5000
@@ -18,21 +22,44 @@ import uuid
 
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 
+import db
 import restaurant_service
 import reviews
 import services
+import state as state_store
 import stay_service
-from helpers import current_state, fail, needs_account, needs_network, ok, payload
+from helpers import current_state, current_user, fail, needs_account, needs_network, ok, owner_role_required, payload
 from mock_data import CITIES, TRENDING, all_dining, all_sights, all_stays
 from state import MAX_DESTINATIONS, create_share_token, reset_state, state_for_token
+from views.auth import bp as auth_bp, google_configured
 from views.restaurant_dashboard import bp as restaurant_dashboard_bp
 from views.restaurant_menu import bp as restaurant_menu_bp
 from views.hotel_dashboard import bp as hotel_dashboard_bp
 import hotel_service
 import recommender
 
+try:                          # .env holds OTC_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ...
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("OTC_SECRET", "dev-only-secret-change-me")
+if os.environ.get("OTC_DEMO", "1") == "0" and app.secret_key == "dev-only-secret-change-me":
+    raise RuntimeError("Set OTC_SECRET to a long random string: it signs the login cookies.")
+app.config.update(
+    # Owner dashboards need the owner signed in (tests of other features may switch this off).
+    OWNER_LOGIN_REQUIRED=True,
+    # Demo mode: prototype bar switches between demo accounts, and Reset also resets the shared
+    # restaurant + hotel. Set OTC_DEMO=0 for a real deployment.
+    DEMO_MODE=os.environ.get("OTC_DEMO", "1") != "0",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("OTC_SECURE_COOKIES") == "1",   # set to 1 behind HTTPS
+)
+db.init_db()                  # tables + demo accounts (idempotent)
+state_store.load_world()      # the shared restaurant + hotel
 
 app.jinja_env.filters["pkr"] = services.pkr
 app.jinja_env.filters["nice_date"] = services.nice_date
@@ -41,6 +68,7 @@ app.jinja_env.filters["ampm"] = restaurant_service.ampm
 app.jinja_env.filters["discount"] = restaurant_service.discounted
 
 # Restaurant Owner (Vendor) screens live in their own blueprints (views/)
+app.register_blueprint(auth_bp)
 app.register_blueprint(restaurant_dashboard_bp)
 app.register_blueprint(restaurant_menu_bp)
 app.register_blueprint(hotel_dashboard_bp)
@@ -58,10 +86,33 @@ def inject_globals():
         "now": dt.datetime.now(),
         "itinerary_count": state.item_count(),
         "owner_view": owner_side(),
+        "user": db.public_user(current_user()),
+        "demo_mode": app.config["DEMO_MODE"],
+        "google_enabled": google_configured(),
+        "traveller_url": traveller_url,
+        "owner_url": owner_url,
         "traveller_updates": state.unread_updates(),
         "restaurant": state.restaurant_profile,
         "booking_horizon": services.booking_horizon(),
     }
+
+
+def traveller_url(endpoint, **values):
+    """Link to a traveller page. In demo mode, an owner following it switches back to the traveller."""
+    target = url_for(endpoint, **values)
+    user = current_user()
+    if app.config["DEMO_MODE"] and user and user["role"] != "traveller":
+        return url_for("auth.demo_as", role="customer", next=target)
+    return target
+
+
+def owner_url(role, endpoint, **values):
+    """Link to an owner page. In demo mode it signs in as that demo owner first (prototype bar)."""
+    target = url_for(endpoint, **values)
+    user = current_user()
+    if app.config["DEMO_MODE"] and not (user and user["role"] == role):
+        return url_for("auth.demo_as", role=role, next=target)
+    return target
 
 
 CUSTOMER_PAGES = {"mega", "minimal", "results", "itinerary"}
@@ -75,6 +126,42 @@ def owner_side():
     if endpoint.startswith("hotel_"):
         return "hotel"
     return ""
+
+
+# Owner areas and the role that may use them. Booking a table is the one traveller action here.
+OWNER_AREAS = (("/restaurant", "restaurant"), ("/api/restaurant/", "restaurant"),
+               ("/hotel", "hotel"), ("/api/hotel/", "hotel"))
+TRAVELLER_ENDPOINTS = {"restaurant_dashboard.api_book_table"}
+
+
+@app.before_request
+def guard_owner_areas():
+    """/restaurant and /hotel (and their APIs) need that owner signed in."""
+    if request.endpoint in TRAVELLER_ENDPOINTS:
+        return None
+    for prefix, role in OWNER_AREAS:
+        if request.path == prefix or request.path.startswith(prefix.rstrip("/") + "/") or request.path.startswith(prefix + "?"):
+            reason = owner_role_required(role)
+            if reason is None:
+                return None
+            if request.path.startswith("/api/"):
+                return fail("Sign in as the owner to do this.", 401 if reason == "signin" else 403, needs_signin=True)
+            return redirect(url_for("auth.login", next=request.full_path.rstrip("?"), role=role))
+    return None
+
+
+@app.after_request
+def save_changes(response):
+    """Every change is saved: the shared restaurant / hotel, this traveller's trip if signed in,
+    and any other traveller's trip an owner's answer reached."""
+    if request.method == "POST" and not app.config.get("TESTING_NO_SAVE"):
+        state_store.save_world()
+        if session.get("uid"):
+            state = state_store.state_for_user(session["uid"])
+            if state is not None:
+                state_store.save_user_state(state)
+        state_store.save_touched()
+    return response
 
 
 @app.before_request
@@ -285,6 +372,10 @@ def api_review_helpful():
 @needs_network
 def api_review_reply():
     data = payload()
+    reason = owner_role_required("hotel" if data.get("kind") == "stay" else "restaurant")
+    if reason:
+        return fail("Only the owner can reply to reviews. Sign in as the owner.", 401 if reason == "signin" else 403,
+                    needs_signin=True)
     error = reviews.set_reply(current_state(), data.get("kind"), data.get("id"), data.get("review_id"),
                               data.get("text"))
     if error:
@@ -767,7 +858,16 @@ def api_ui():
 
 @app.post("/api/reset")
 def api_reset():
-    reset_state(session.get("sid"), empty=bool(payload().get("empty")))
+    """Prototype bar: start this trip again. In demo mode the shared restaurant + hotel reset too."""
+    empty = bool(payload().get("empty"))
+    current_state()                                  # makes sure the session has an id
+    user = current_user()
+    if user:
+        state_store.reset_user_state(user["id"], empty=empty)
+    else:
+        reset_state(session["sid"], empty=empty)
+    if app.config["DEMO_MODE"]:
+        state_store.reset_world()
     return ok()
 
 
@@ -775,46 +875,47 @@ def api_reset():
 # Utility panel: Profile, Change Password, Share, Calendar, Invite
 # ---------------------------------------------------------------------------
 @app.post("/api/profile")
+@needs_account
 def api_profile():
     state = current_state()
     data = payload()
-    name = (data.get("name") or "").strip()
+    name = " ".join((data.get("name") or "").split())
     phone = (data.get("phone") or "").strip()
     if len(name) < 2:
         return fail("Name must have at least 2 characters.")
     if phone and services.validate_contact(phone) != "phone":
         return fail("Use a Pakistani mobile number like 0300-1234567.")
+    db.update_profile(current_user()["id"], name, phone)
     state.profile.update(name=name, phone=phone)
-    return ok(message="Profile updated", profile={k: v for k, v in state.profile.items() if k != "password"})
-
-
-@app.post("/api/auth")
-def api_auth():
-    state = current_state()
-    action = payload().get("action")
-    state.guest = action == "signout"
-    return ok(guest=state.guest)
+    return ok(message="Profile updated", profile=state.profile)
 
 
 @app.post("/api/password")
 @needs_account
 @needs_network
 def api_password():
+    """Change (or, for a Google-only account, set) the password. Checked against the stored hash."""
     state = current_state()
+    user = current_user()
     data = payload()
-    error = services.validate_password(state.profile["password"], data.get("current", ""),
-                                       data.get("new", ""), data.get("confirm", ""))
-    if error:
-        return fail(error)
-    state.profile["password"] = data["new"]
-    return ok(message="Password changed successfully")
+    new, current = data.get("new", ""), data.get("current", "")
+    if user["password_hash"] and not db.check_password(user, current):
+        return fail("Current password is incorrect.")
+    if current and new == current:
+        return fail("New password must be different from the current one.")
+    problem = services.password_problem(new, data.get("confirm", ""))
+    if problem:
+        return fail(problem)
+    db.set_password(user["id"], new)
+    state.profile["has_password"] = True
+    return ok(message="Password changed successfully" if user["password_hash"] else "Password set. You can now also sign in with email.")
 
 
 @app.post("/api/share")
 @needs_account
 @needs_network
 def api_share():
-    token = create_share_token(session["sid"])
+    token = create_share_token(current_state())
     link = url_for("shared", token=token, _external=True)
     return ok(token=token, url=link)
 

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ 'Create account' if mode == 'signup' else 'Sign in' }}{% endblock %}
+
+{% block screen %}
+<header class="app-head">
+  <div><small class="eyebrow">Our Travel Companion</small>
+    <h1>{{ 'Create your account' if mode == 'signup' else 'Sign in' }}</h1></div>
+</header>
+
+<section class="auth-card">
+  {% if role %}
+  <p class="auth-note" role="status">{{ m.icon("lock", "inline") }}
+    {{ "The restaurant dashboard is for Ali's Kitchen's owner." if role == 'restaurant' else "The hotel dashboard is for Margalla View Hotel's owner." }}
+    Sign in with the owner's account.</p>
+  {% endif %}
+  {% if error %}<p class="form-error auth-error" role="alert">{{ error }}</p>{% endif %}
+
+  <nav class="auth-tabs" aria-label="Sign in or create an account">
+    <a href="{{ url_for('auth.login', next=next, role=role) }}" class="{{ 'on' if mode == 'signin' }}" {{ 'aria-current=page' if mode == 'signin' }}>Sign in</a>
+    <a href="{{ url_for('auth.login', mode='signup', next=next) }}" class="{{ 'on' if mode == 'signup' }}" {{ 'aria-current=page' if mode == 'signup' }}>Create account</a>
+  </nav>
+
+  {% if mode == 'signup' %}
+  <form class="stack" data-form="signup" novalidate>
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Full name<input name="name" autocomplete="name" required minlength="2"></label>
+    <label>Email<input type="email" name="email" autocomplete="email" required></label>
+    <label>Mobile number <small class="muted">(optional)</small><input name="phone" autocomplete="tel" placeholder="0300-1234567"></label>
+    <label>Password
+      <span class="pwd"><input type="password" name="password" autocomplete="new-password" required data-strength><button type="button" class="icon-btn" data-reveal aria-label="Show password">{{ m.icon("eye") }}</button></span></label>
+    <div class="meter" aria-hidden="true"><span id="pwdMeter"></span></div>
+    <small class="muted" id="pwdHint">At least 8 characters with letters and a number.</small>
+    <label>Confirm password<input type="password" name="confirm" autocomplete="new-password" required></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Create account</button>
+    <small class="muted">Your current trip is saved to the new account.</small>
+  </form>
+  {% else %}
+  <form class="stack" data-form="login" novalidate>
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Email<input type="email" name="email" autocomplete="username" required></label>
+    <label>Password
+      <span class="pwd"><input type="password" name="password" autocomplete="current-password" required><button type="button" class="icon-btn" data-reveal aria-label="Show password">{{ m.icon("eye") }}</button></span></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary block" type="submit">Sign in</button>
+  </form>
+  {% endif %}
+
+  <div class="auth-or" aria-hidden="true"><span>or</span></div>
+  {% if google_enabled %}
+  <a class="btn ghost block google-btn" href="{{ url_for('auth.google_start', next=next) }}">
+    <span class="g-mark" aria-hidden="true">G</span> Continue with Google</a>
+  {% else %}
+  <button class="btn ghost block google-btn" type="button" disabled aria-describedby="googleOff">
+    <span class="g-mark" aria-hidden="true">G</span> Continue with Google</button>
+  <small class="muted" id="googleOff">Google sign-in isn't set up on this server (needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).</small>
+  {% endif %}
+
+  <a class="linkish small auth-guest" href="{{ next or url_for('minimal') }}">Continue as guest</a>
+</section>
+
+{% if demo_accounts %}
+<section class="auth-demo" aria-labelledby="ttlDemo">
+  <h2 id="ttlDemo">Prototype demo accounts</h2>
+  <ul>
+    {% for a in demo_accounts %}
+    <li><b>{{ {'traveller': 'Traveller', 'restaurant': "Ali's Kitchen owner", 'hotel': 'Margalla View owner'}[a.role] }}</b>:
+      <code>{{ a.email }}</code> / <code>{{ a.password }}</code>
+      <button type="button" class="linkish small" data-demo-fill="{{ a.email }}" data-demo-pass="{{ a.password }}">Use</button></li>
+    {% endfor %}
+  </ul>
+  <small class="muted">Shown only in demo mode (OTC_DEMO=0 hides them).</small>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>Passwords are stored as salted scrypt hashes in SQLite, never in plain text.</li>
+  <li>Signing in saves your trip to your account, so it's there in another browser and after a restart.</li>
+  <li>The restaurant and hotel dashboards need their owner signed in; the prototype bar signs in as the demo owners for you.</li>
+</ul>
+{% endblock %}

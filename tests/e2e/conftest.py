@@ -63,11 +63,24 @@ class Session:
         self.page = context.new_page()
         self.api = context.request                         # shares cookies with the page
         self.errors = []
-        self.page.on("console", lambda m: m.type == "error" and self.errors.append(f"console: {m.text}"))
+        self.role = "traveller"                            # starts as a guest traveller
+        # JavaScript errors fail the test. Chromium also logs every 4xx response as a console
+        # "error"; those are the app's normal answers (wrong password, validation), so skip them.
+        self.page.on("console", lambda m: m.type == "error" and not m.text.startswith(
+            "Failed to load resource: the server responded with a status of 4") and self.errors.append(f"console: {m.text}"))
         self.page.on("pageerror", lambda e: self.errors.append(f"pageerror: {e}"))
         self.page.on("dialog", lambda d: (self.errors.append(f"browser dialog: {d.message}"), d.dismiss()))
 
     def go(self, path):
+        """Open a page. Like the prototype bar, owner pages switch to that demo owner and
+        traveller pages switch back, so the real owner-login check stays on."""
+        from urllib.parse import quote
+        wanted = "hotel" if path.startswith("/hotel") else "restaurant" if path.startswith("/restaurant") else "traveller"
+        if wanted != self.role and wanted != "traveller":
+            path = f"/demo/as/{wanted}?next={quote(path)}"
+        elif wanted != self.role:
+            path = f"/demo/as/customer?next={quote(path)}"
+        self.role = wanted
         self.page.goto(self.base + path)
         return self.page
 
@@ -85,6 +98,7 @@ class Session:
 
 @pytest.fixture
 def s(browser, base_url):
+    flask_app.config["OWNER_LOGIN_REQUIRED"] = True          # the real check, as in a deployment
     context = browser.new_context(viewport={"width": 1300, "height": 950})
     sess = Session(context, base_url)
     sess.go("/minimal")

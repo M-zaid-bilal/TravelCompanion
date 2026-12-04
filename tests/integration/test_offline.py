@@ -19,6 +19,7 @@ NEEDS_NETWORK = [
 ]
 
 
+@pytest.mark.signed_in
 @pytest.mark.parametrize("url, data", NEEDS_NETWORK, ids=[n[0] for n in NEEDS_NETWORK])
 def test_live_features_are_blocked_offline(api, state, set_offline, url, data):
     set_offline()
@@ -60,6 +61,7 @@ def test_offline_search_does_not_log_a_search(api, empty_state, set_offline):
     assert ("lahore", "search") not in empty_state.rec_history
 
 
+@pytest.mark.signed_in
 def test_back_online_features_work_again(api, state, set_offline):
     set_offline()
     set_offline(False)

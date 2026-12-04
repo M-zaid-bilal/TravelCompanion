@@ -114,6 +114,7 @@ def test_preview_as_traveller_sets_an_islamabad_trip(api, state):
     assert body["url"].endswith("/results?tab=stays") and state.to_city == "islamabad"
 
 
+@pytest.mark.signed_in
 def test_prebook_partner_hotel_creates_a_pending_alert_and_holds_the_room(api, islamabad_trip):
     st = islamabad_trip
     code, body = api.post("/api/itinerary/add", type="stay", id="isb-margalla", prebook=True)

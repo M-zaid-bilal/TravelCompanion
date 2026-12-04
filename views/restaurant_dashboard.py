@@ -13,6 +13,7 @@ import recommender
 import restaurant_service as rs
 import reviews
 import services
+from views.auth import return_to_traveller
 from helpers import current_state, fail, needs_network, ok, payload
 from state import CANCEL_REQUESTED
 from views.owner_context import owner_context
@@ -157,6 +158,7 @@ def api_promote_end():
 @bp.post("/api/restaurant/view-as-traveller")
 def api_view_as_traveller():
     """Demo shortcut: set a trip to Karachi so the owner can see the traveller's Dining card."""
+    return_to_traveller()          # demo mode: back to the traveller who switched to this owner
     state = current_state()
     if state.from_city == "karachi":
         state.from_city = "lahore"

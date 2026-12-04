@@ -8,7 +8,6 @@ which matters after /api/reset: reset swaps in a brand-new TripState object.
 import pytest
 
 import recommender
-from state import get_state
 
 
 @pytest.fixture(autouse=True)
@@ -22,16 +21,9 @@ def isolate_recommender_log():
 
 @pytest.fixture
 def current(client):
-    """Callable returning this session's live TripState."""
-    def get():
-        with client.session_transaction() as sess:
-            sid = sess.get("sid")
-        if sid is None:
-            client.get("/minimal")
-            with client.session_transaction() as sess:
-                sid = sess["sid"]
-        return get_state(sid)
-    return get
+    """Callable returning this session's live TripState (signed-in account, else guest)."""
+    from support import live_state
+    return lambda: live_state(client)
 
 
 @pytest.fixture

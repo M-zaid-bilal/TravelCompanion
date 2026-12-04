@@ -4,9 +4,8 @@
 def test_each_test_gets_its_own_session(app, state):
     other = app.test_client()
     other.get("/minimal")
-    with other.session_transaction() as sess:
-        from state import get_state
-        assert get_state(sess["sid"]) is not state
+    from support import live_state
+    assert live_state(other) is not state
 
 
 def test_pending_hotel_booking(pending_hotel_booking):

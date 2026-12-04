@@ -3,6 +3,9 @@
 import pytest
 
 
+# Sharing, inviting, calendar sync, profile, password and writing reviews need an account.
+pytestmark = pytest.mark.signed_in
+
 # ----- Profile ---------------------------------------------------------------
 def test_profile_update_is_saved_without_leaking_the_password(api, state):
     code, body = api.post("/api/profile", name="Zara Ahmed", phone="0321-7654321")
@@ -17,9 +20,16 @@ def test_invalid_profile_is_rejected(api, state, name, phone):
 
 
 # ----- Change password -------------------------------------------------------
-def test_change_password_succeeds_with_the_prototype_password(api, state):
+def demo_account():
+    import db
+    return db.find_user_by_email("ayesha.khan@example.com")
+
+
+def test_change_password_succeeds_with_the_demo_password(api):
+    import db
     code, body = api.post("/api/password", current="travel123", new="newpass99", confirm="newpass99")
-    assert body["ok"] and state.profile["password"] == "newpass99"
+    assert body["ok"]
+    assert db.check_password(demo_account(), "newpass99") and not db.check_password(demo_account(), "travel123")
 
 
 @pytest.mark.parametrize("current, new, confirm", [
@@ -30,9 +40,10 @@ def test_change_password_succeeds_with_the_prototype_password(api, state):
     ("travel123", "travel123", "travel123"),       # same as current
     ("travel123", "newpass99", "newpass98"),       # confirmation mismatch
 ])
-def test_invalid_password_change_is_rejected(api, state, current, new, confirm):
+def test_invalid_password_change_is_rejected(api, current, new, confirm):
+    import db
     code, body = api.post("/api/password", current=current, new=new, confirm=confirm)
-    assert code == 400 and state.profile["password"] == "travel123"
+    assert code == 400 and db.check_password(demo_account(), "travel123")
 
 
 # ----- Invite ------------------------------------------------------------------
@@ -130,22 +141,22 @@ GATED = [
 
 @pytest.mark.parametrize("url, data", GATED, ids=[g[0] for g in GATED])
 def test_guests_are_asked_to_sign_in(api, state, url, data):
-    api.post("/api/auth", action="signout")
+    api.post("/api/auth/logout")
     code, body = api.post(url, data)
     assert code == 401 and body["needs_signin"] is True
 
 
-def test_guests_can_still_browse_and_plan(api, state):
-    api.post("/api/auth", action="signout")
-    assert state.guest is True
+def test_guests_can_still_browse_and_plan(api, current):
+    api.post("/api/auth/logout")
+    assert current().guest is True
     code, body = api.post("/api/itinerary/quick-add", id="swat")
     assert body["ok"]
     assert api.page("/reviews/stay/isb-serena") and api.page("/itinerary")
 
 
-def test_sign_in_again_restores_the_features(api, state):
-    api.post("/api/auth", action="signout")
-    code, body = api.post("/api/auth", action="signin")
-    assert body["guest"] is False
+def test_sign_in_again_restores_the_features(api, current):
+    api.post("/api/auth/logout")
+    code, body = api.post("/api/auth/login", email="ayesha.khan@example.com", password="travel123")
+    assert body["ok"] and current().guest is False
     code, body = api.post("/api/share")
     assert body["ok"]
