@@ -444,6 +444,15 @@ GitHub Actions (`.github/workflows/tests.yml`) runs on every push and pull reque
 
 The badge at the top of this README shows the result for the latest run.
 
+### Concurrency: the last room
+
+```bash
+python scripts/race_last_room.py              # 10 travellers, 1 free room, all at once
+python scripts/race_last_room.py --users 25 --rounds 5
+```
+
+It starts the app on a throwaway database with exactly one free Standard room at Margalla View Hotel, then fires N pre-bookings from N separate sessions at the same instant. The expected result is 1 booking and N−1 clean "no Standard rooms left" answers (HTTP 400), with no server errors. Before the write lock in `app.py`, a 50 ms pause between "check free rooms" and "create booking" let all 10 travellers book the same room. `tests/regression/test_concurrency.py` runs both cases, with and without that pause, on every push.
+
 ### check_app.py
 
 ```bash
@@ -457,7 +466,7 @@ The original quick check, kept for now: 186 checks in one script, run in order a
 - **Set `OTC_DEMO=0`** for real use: no demo accounts on the sign-in page, no prototype-bar role switch, and **Reset** only resets your own trip.
 - **Set `OTC_SECRET`** to a long random string (`python -c "import secrets; print(secrets.token_hex(32))"`). It signs the login cookie; with `OTC_DEMO=0` the app refuses to start without it.
 - **Behind HTTPS, set `OTC_SECURE_COOKIES=1`** so the login cookie is only sent over HTTPS. Cookies are already `HttpOnly` and `SameSite=Lax`, and the API only accepts JSON, which together block cross-site form posts.
-- **One worker process only.** The shared restaurant + hotel are kept in memory and saved to SQLite after each change, so several workers would overwrite each other. With gunicorn: `gunicorn app:app --workers 1 --threads 4`.
+- **One worker process only.** The shared restaurant + hotel are kept in memory and saved to SQLite after each change, so several workers would overwrite each other. With gunicorn: `gunicorn app:app --workers 1 --threads 4`. Threads are safe: every change (POST) holds one lock in `app.py` from its first check until it is saved, so two travellers can't both take the last room; page loads stay parallel. Several processes or servers would need a real database lock instead (e.g. PostgreSQL row locks).
 - **Back up `instance/travel.db`** (or point `OTC_DB` at a persistent disk): it holds the accounts, saved trips and the shared restaurant + hotel. Guests' trips are in memory and are lost on restart.
 
 ## Assumptions

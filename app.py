@@ -18,9 +18,11 @@ Run:
 import datetime as dt
 import os
 import re
+import threading
 import uuid
+from urllib.parse import urlencode
 
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, session, url_for
 
 import budget
 import db
@@ -127,6 +129,31 @@ def owner_side():
     if endpoint.startswith("hotel_"):
         return "hotel"
     return ""
+
+
+# ---------------------------------------------------------------------------
+# One change at a time
+# ---------------------------------------------------------------------------
+# The server answers requests in parallel threads, and they all share one hotel and one
+# restaurant (state.WORLD). Without this lock two travellers could both see the last free
+# room before either booked it (scripts/race_last_room.py showed 10 bookings for 1 room).
+# Every request that changes data (POST) holds the lock from its first check until its
+# changes are saved; page loads (GET) still run in parallel. One lock is enough because the
+# app runs as a single server process (see Deployment notes in the README).
+WRITE_LOCK = threading.RLock()
+
+
+@app.before_request
+def one_change_at_a_time():
+    if request.method == "POST":
+        WRITE_LOCK.acquire()
+        g.holds_write_lock = True
+
+
+@app.teardown_request
+def release_write_lock(_error=None):
+    if g.pop("holds_write_lock", False):
+        WRITE_LOCK.release()
 
 
 # Owner areas and the role that may use them. Booking a table is the one traveller action here.
@@ -291,8 +318,10 @@ def apply_budget(state, city, ctx):
     only_fit = request.args.get("fit") == "1" and state.max_budget_pkr is not None
     args = request.args.to_dict()
     ctx["fit_on"] = only_fit
-    ctx["fit_toggle_url"] = url_for("results", **{**{k: v for k, v in args.items() if k != "fit"},
-                                                  **({} if only_fit else {"fit": "1"})})
+    params = {k: v for k, v in args.items() if k != "fit"}
+    if not only_fit:
+        params["fit"] = "1"
+    ctx["fit_toggle_url"] = url_for("results") + ("?" + urlencode(params) if params else "")
     hidden = {"fares": 0, "stays": 0, "dining": 0}
     for leg in ctx["fare_legs"]:
         for option in leg["options"]:
@@ -625,8 +654,8 @@ def api_nearest():
 def api_quick_add():
     state = current_state()
     block, error = state.quick_add(payload().get("id"))
-    if error:
-        return fail(error, already=True, count=state.item_count())
+    if error or block is None:
+        return fail(error or "Unknown destination", already=True, count=state.item_count())
     recommender.log_interaction(state, payload().get("id"), "add")
     return ok(message=f"{block['title']} added for {services.nice_date(block['start'])}–{services.nice_date(block['end'])}",
               count=state.item_count())
@@ -641,8 +670,8 @@ def api_quick_remove():
     if confirm and state.offline_mode and block and state.removal_preview(block, data.get("id"))["cancel"]:
         return fail("You are offline. Asking the owner to cancel a booking needs internet.", 503)
     result, error = state.quick_remove(data.get("id"), confirm=confirm)
-    if error:
-        return fail(error, count=state.item_count())
+    if error or result is None:
+        return fail(error or "Unknown destination", count=state.item_count())
     preview = result["preview"]
     if not result["done"]:
         # Something besides the + itself is planned there: let the traveller choose
@@ -706,12 +735,14 @@ def api_itinerary_add():
                 return fail("Margalla View Hotel has no Standard rooms left for these dates.")
         cancel_sent = state.replace_live_stay(conflict["block"]) if conflict else False
         block, error = state.add_stay(item_id, prebook=bool(data.get("prebook")))
-        if hotel_booking and not error:
+        if error or block is None:
+            return fail(error or "Unknown stay", count=state.item_count())
+        if hotel_booking:
             # Linked to the owner's booking so their Accept / Decline shows up here
             block["stay"]["name"] = f"{block['stay']['name']} · Rm {hotel_booking['room']}"
             block["stay"]["booking_id"] = hotel_booking["id"]
             block["stay"]["status"] = "Awaiting hotel"
-        msg = None if error else (f"Request sent to {all_stays()[item_id]['name']}. You'll see here when they confirm."
+        msg = (f"Request sent to {all_stays()[item_id]['name']}. You'll see here when they confirm."
                                   if hotel_booking else
                                   f"Pre-booked {block['stay']['name']} (pay at hotel)" if data.get("prebook")
                                   else f"{block['stay']['name']} saved to itinerary")
@@ -721,11 +752,16 @@ def api_itinerary_add():
                     f" Your old booking at {conflict['current']} is still waiting for the hotel to cancel it.")
     elif kind == "dining":
         block, error = state.add_dining(item_id)
-        msg = None if error else f"{all_dining()[item_id]['name']} added to your {block['title']} plan"
+        if error or block is None:
+            return fail(error or "Unknown restaurant", count=state.item_count())
+        msg = f"{all_dining()[item_id]['name']} added to your {block['title']} plan"
     elif kind == "sight":
         block, error = state.add_sight(item_id)
-        msg = None if error else f"{all_sights()[item_id]['name']} added to sightseeing"
+        if error or block is None:
+            return fail(error or "Unknown sightseeing spot", count=state.item_count())
+        msg = f"{all_sights()[item_id]['name']} added to sightseeing"
     elif kind == "fare":
+        block = None                                  # fares add their own travel blocks
         if state.offline_mode:
             return fail("You are offline.", 503)
         leg = str(data.get("leg") or "")
@@ -753,7 +789,8 @@ def api_itinerary_add():
         return fail(error, count=state.item_count())
     # Recommender signal: pre-booking counts as a booking, everything else as an add
     action = "booking" if kind == "stay" and data.get("prebook") else "add"
-    recommender.log_city(state, block["city"] if kind != "fare" else state.to_city, action)
+    city = block["city"] if kind != "fare" and block is not None else state.to_city
+    recommender.log_city(state, city, action)
     return ok(message=msg, count=state.item_count())
 
 
@@ -832,8 +869,8 @@ def api_block_remove():
     if confirm and state.offline_mode and block and state.removal_preview(block)["cancel"]:
         return fail("You are offline. Asking the owner to cancel a booking needs internet.", 503)
     result, error = state.delete_block(data.get("block_id"), confirm=confirm)
-    if error:
-        return fail(error, count=state.item_count())
+    if error or result is None:
+        return fail(error or "That block is no longer in your itinerary.", count=state.item_count())
     if not result["done"]:
         return ok(needs_confirm=True, preview=result["preview"], count=state.item_count())
     return ok(message=removal_message(state, result), count=state.item_count(), requests=len(result["requests"]))
@@ -935,7 +972,10 @@ def api_profile():
         return fail("Name must have at least 2 characters.")
     if phone and services.validate_contact(phone) != "phone":
         return fail("Use a Pakistani mobile number like 0300-1234567.")
-    db.update_profile(current_user()["id"], name, phone)
+    user = current_user()
+    if user is None:                                  # needs_account already checked; keeps the types honest
+        return fail("Please sign in first.", 401, needs_signin=True)
+    db.update_profile(user["id"], name, phone)
     state.profile.update(name=name, phone=phone)
     return ok(message="Profile updated", profile=state.profile)
 
@@ -947,6 +987,8 @@ def api_password():
     """Change (or, for a Google-only account, set) the password. Checked against the stored hash."""
     state = current_state()
     user = current_user()
+    if user is None:
+        return fail("Please sign in first.", 401, needs_signin=True)
     data = payload()
     new, current = data.get("new", ""), data.get("current", "")
     if user["password_hash"] and not db.check_password(user, current):
