@@ -308,6 +308,29 @@ check("Saved stay survives the plan change", "Serena Hotel Islamabad" in get("/i
 check("Single-destination fares are two-way again", "total two-way" in get("/results?tab=fares").data.decode())
 
 # ---------------------------------------------------------------------------
+print("\n== Owner answers reach the traveller ==")
+import re as _re
+post("/api/reset", {})
+post("/api/hotel/view-as-traveller")
+code, body = post("/api/itinerary/add", {"type": "stay", "id": "isb-margalla", "prebook": True})
+check("Hotel pre-book shows 'Awaiting hotel' in the itinerary", body.get("ok") and "Awaiting hotel" in get("/itinerary").data.decode(), body.get("error", ""))
+new_ids = _re.findall(r'data-hotel-decide="(hb-[0-9a-f]{6})" data-accept="1"', get("/hotel").data.decode())
+code, body = post("/api/hotel/bookings/decide", {"id": new_ids[0] if new_ids else "", "accept": True})
+check("Hotel accepts the request", body.get("ok"), body.get("error", ""))
+check("Itinerary now says 'Confirmed by hotel'", "Confirmed by hotel" in get("/itinerary").data.decode())
+check("Traveller sees a confirmation update", "confirmed your stay" in get("/minimal").data.decode())
+check("Owner screens don't show traveller updates", "travellerUpdates" not in get("/hotel").data.decode())
+post("/api/restaurant/view-as-traveller")
+code, body = post("/api/restaurant/book", {"name": "Test Guest", "phone": "0300-1234567", "party": 3, "date": today, "time": "14:00"})
+check("Table booking shows 'Awaiting restaurant' in the itinerary", body.get("ok") and "Awaiting restaurant" in get("/itinerary").data.decode(), body.get("error", ""))
+table_ids = _re.findall(r'data-booking-status="Declined" data-id="(bk-[0-9a-f]{6})"', get("/restaurant").data.decode())
+code, body = post("/api/restaurant/bookings/status", {"id": table_ids[-1] if table_ids else "", "status": "Declined"})
+check("Restaurant declines the table", body.get("ok"), body.get("error", ""))
+check("Itinerary now says 'Declined by restaurant'", "Declined by restaurant" in get("/itinerary").data.decode())
+code, body = post("/api/updates/read", {})
+check("Dismiss all clears the updates", body.get("ok") and "travellerUpdates" not in get("/minimal").data.decode())
+
+# ---------------------------------------------------------------------------
 print("\n== Offline mode ==")
 post("/api/ui", {"key": "offline_mode", "value": True})
 code, body = post("/api/share")

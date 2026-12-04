@@ -720,3 +720,17 @@ button.plan-end:hover, button.plan-end:focus-visible { color: var(--brand, #0b6e
 .plan-add { align-items: flex-end; margin-bottom: .4em; }
 .plan-add select, .plan-add input { border: 1.5px solid var(--line); border-radius: 10px; padding: .5em; font-size: 1em; background: #fff; }
 .plan-add input { width: 4.5em; }
+
+
+/* ---------------- Owner answers shown to the traveller ---------------- */
+.updates { padding: .5em .8em .3em; background: #fff; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: .35em; }
+.update { display: flex; align-items: flex-start; gap: .5em; padding: .45em .6em; border-radius: 10px; font-size: .84em; line-height: 1.35; }
+.update.good { background: #e3f4e6; color: #14532d; }
+.update.bad { background: #fde3e0; color: #7f1d1d; }
+.u-icon { width: 1.4em; height: 1.4em; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--good); font-size: .85em; }
+.update.bad .u-icon { background: var(--danger); }
+.u-text { flex: 1; }
+.u-actions { display: flex; justify-content: space-between; font-size: .78em; font-weight: 600; }
+.u-actions a { color: var(--green); }
+.tag.wait { background: #fff3dc; color: #8a5a00; }
+.tag.bad { background: #fde3e0; color: var(--danger); }

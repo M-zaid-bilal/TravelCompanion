@@ -93,9 +93,9 @@ def api_book_table():
     day = state.operating_hours[date.weekday()]
     if not rs.is_open_at(day, time):
         return fail(f"Ali's Kitchen is open {rs.day_hours_text(day)} on {day['day']}. Pick a time inside those hours.")
-    booking = state.add_booking(name, party, phone, date.isoformat(), time)
+    booking = state.add_booking(name, party, phone, date.isoformat(), time, from_traveller=True)
     recommender.log_city(state, state.restaurant_profile["city"], "booking")
-    return ok(message=f"Table for {party} requested for {date.strftime('%a %d %b')}, {rs.ampm(time)}. The restaurant will confirm.",
+    return ok(message=f"Table for {party} requested for {date.strftime('%a %d %b')}, {rs.ampm(time)}. The restaurant will confirm; you'll see it in your itinerary.",
               booking=booking)
 
 

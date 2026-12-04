@@ -54,6 +54,23 @@
       <div class="offline-banner" role="status">{{ m.icon("cloud-off") }} You're offline · showing plans saved on this phone</div>
       {% endif %}
 
+      {# Answers from hotel / restaurant owners to this traveller's bookings #}
+      {% if not owner_view and traveller_updates %}
+      <section class="updates" id="travellerUpdates" role="status" aria-label="Booking updates">
+        {% for n in traveller_updates[:3] %}
+        <div class="update {{ n.tone }}" data-update="{{ n.id }}">
+          <span class="u-icon" aria-hidden="true">{{ '✓' if n.tone == 'good' else '!' }}</span>
+          <span class="u-text">{{ n.text }}</span>
+          <button type="button" class="icon-btn mini" data-update-dismiss="{{ n.id }}" aria-label="Dismiss update">{{ m.icon("close") }}</button>
+        </div>
+        {% endfor %}
+        <div class="u-actions">
+          {% if view != 'itinerary' %}<a href="{{ url_for('itinerary') }}">Open itinerary</a>{% endif %}
+          {% if traveller_updates|length > 1 %}<button type="button" class="linkish" data-update-dismiss="">Dismiss all</button>{% endif %}
+        </div>
+      </section>
+      {% endif %}
+
       <main class="screen" id="screen">
         {% block screen %}{% endblock %}
       </main>

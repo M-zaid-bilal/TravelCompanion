@@ -153,6 +153,9 @@ State keys: `hotel_profile`, `hotel_rooms`, `room_rates`, `daily_rates`, `hotel_
 | 10.2 | **Book table** on Ali's Kitchen | Any day up to 6 months ahead, inside that day's opening hours. Creates a *Pending* booking in Current Bookings and re-opens the live alert in Menu Mgmt. |
 | 10.3 | Search → Stays in Islamabad | Margalla View Hotel shows *Live rate* (Daily Rates for the trip's start date) and Standard rooms left for the trip dates (*Sold out* disables Pre-book). |
 | 10.4 | **Pre-book** Margalla View Hotel | For the Islamabad stop's dates (up to 6 months ahead). A free Standard room is assigned; a *Pending* alert appears in Incoming Booking Alerts (room *Held* if the stay starts today) and the bell count goes up. |
+| 10.5 | Waits for the hotel | Itinerary stay shows **Awaiting hotel**; the button on the Stays card says *Requested*. |
+| 10.6 | Hotel owner taps ✓ or ✕ | Itinerary stay changes to **Confirmed by hotel** or **Declined by hotel**, and a green or red update appears at the top of the traveller's screens (dismiss with ✕ or *Dismiss all*). |
+| 10.7 | Restaurant owner confirms (one or *Confirm all*) or declines a traveller's table | The table item in the itinerary (added as **Awaiting restaurant** in the Karachi block) changes to **Confirmed by restaurant** or **Declined by restaurant**, with the same update banner. Sample phone bookings have no traveller, so they send no update. |
 | 10.5 | **Write a review** on Ali's Kitchen or Margalla View Hotel | The review appears in Guest Reviews straight away. The owner's reply shows under the review for every traveller. |
 | 10.6 | Filter or sort stays / dining by rating | Uses the live rating, which includes reviews written in this session. |
 

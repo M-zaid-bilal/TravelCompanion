@@ -185,6 +185,9 @@ class TripState:
     hotel_bookings: list = field(default_factory=seed_hotel_bookings)
     hotel_rate_date: str = field(default_factory=lambda: dt.date.today().isoformat())
 
+    # ----- Owner -> traveller updates --------------------------------------
+    traveller_updates: list = field(default_factory=list)   # newest first: {id, text, tone, link, read}
+
     # ----- Reviews (stays + restaurants, see reviews.py) -------------------
     user_reviews: dict = field(default_factory=dict)       # {listing_id: [review, ...]} written by this traveller
     review_replies: dict = field(default_factory=seed_replies)  # {review_id: {"text", "date"}} from owners
@@ -604,6 +607,7 @@ class TripState:
         for b in self.current_bookings:
             if b["status"] == "Pending":
                 b["status"] = "Confirmed"
+                self.tell_traveller_about_table(b)
                 changed += 1
         return changed
 
@@ -611,17 +615,45 @@ class TripState:
         booking = self.find_booking(booking_id)
         if booking:
             booking["status"] = status
+            self.tell_traveller_about_table(booking)
         return booking
 
-    def add_booking(self, name, party, phone, date, time, source="App"):
-        """A traveller booked a table: add it and raise the live alert on the owner side."""
+    def add_booking(self, name, party, phone, date, time, source="App", from_traveller=False):
+        """A table booking: added to Current Bookings and raises the live alert on the owner side.
+        When the traveller made it in the app, it also goes into their itinerary as
+        'Awaiting restaurant' so the owner's answer can be shown there later."""
         booking = {"id": new_id("bk"), "name": name, "party": party, "phone": phone,
-                   "date": date, "time": time, "status": "Pending", "source": source}
+                   "date": date, "time": time, "status": "Pending", "source": source,
+                   "from_traveller": from_traveller}
         self.current_bookings.append(booking)
         self.current_bookings.sort(key=lambda b: (b["date"], b["time"]))
         self.booking_notification_id = booking["id"]
         self.booking_notification_visible = True
+        if from_traveller:
+            # Goes into the Karachi block that covers the date (a one-day block is made if there is none)
+            block, _ = self.ensure_city_block(self.restaurant_profile["city"], date, date, source="day")
+            block["events"].append({"id": new_id("e"), "date": date, "time": time, "kind": "meal",
+                                    "text": f"Table for {party} at {self.restaurant_profile['name']}",
+                                    "booking_id": booking["id"], "status": "Awaiting restaurant"})
+            block["events"].sort(key=lambda e: (e["date"], e["time"] or "99"))
+            if self.restaurant_profile["name"] not in block["dining"]:
+                block["dining"].append(self.restaurant_profile["name"])
         return booking
+
+    def tell_traveller_about_table(self, booking):
+        """Restaurant owner answered: update the traveller's itinerary item and notify them."""
+        if not booking.get("from_traveller") or booking["status"] not in ("Confirmed", "Declined"):
+            return
+        status = "Confirmed by restaurant" if booking["status"] == "Confirmed" else "Declined by restaurant"
+        if self.set_itinerary_status(booking["id"], status) is None:
+            return
+        when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
+        name = self.restaurant_profile["name"]
+        if booking["status"] == "Confirmed":
+            self.notify_traveller(f"{name} confirmed your table for {booking['party']} on {when}.", "good")
+        else:
+            self.notify_traveller(f"{name} couldn't take your table for {booking['party']} on {when}. "
+                                  "Try another time or restaurant.", "bad")
 
     def promote(self, item_ids, days, audience):
         promotion = {"id": new_id("pr"), "item_ids": list(item_ids), "days": days, "audience": audience,
@@ -710,7 +742,48 @@ class TripState:
                 room["status"] = "booked_online" if booking["source"] == "Online" else "booked"
             elif room["status"] == "held":
                 room["status"] = "available"
+        self.tell_traveller_about_stay(booking)
         return booking
+
+    def tell_traveller_about_stay(self, booking):
+        """Hotel owner answered: update the traveller's itinerary stay and notify them."""
+        status = "Confirmed by hotel" if booking["status"] == "Confirmed" else "Declined by hotel"
+        if self.set_itinerary_status(booking["id"], status) is None:
+            return                              # sample bookings are not in this traveller's itinerary
+        start, end = hs.booking_dates(booking)
+        dates = f"{start.strftime('%d %b')}–{end.strftime('%d %b')}"
+        name = self.hotel_profile["name"]
+        if booking["status"] == "Confirmed":
+            self.notify_traveller(f"{name} confirmed your stay, Rm {booking['room']}, {dates}.", "good")
+        else:
+            self.notify_traveller(f"{name} couldn't confirm your stay for {dates}. "
+                                  "Pick another hotel in Search → Stays.", "bad")
+
+    # ======================================================================
+    # Owner -> traveller updates
+    # ======================================================================
+    def set_itinerary_status(self, booking_id, status):
+        """Finds the itinerary stay or event linked to an owner booking and sets its status."""
+        for block in self.blocks:
+            if block["stay"] and block["stay"].get("booking_id") == booking_id:
+                block["stay"]["status"] = status
+                return block
+            for event in block["events"]:
+                if event.get("booking_id") == booking_id:
+                    event["status"] = status
+                    return block
+        return None
+
+    def notify_traveller(self, text, tone):
+        self.traveller_updates.insert(0, {"id": new_id("n"), "text": text, "tone": tone, "read": False})
+
+    def unread_updates(self):
+        return [n for n in self.traveller_updates if not n["read"]]
+
+    def mark_updates_read(self, update_id=None):
+        for n in self.traveller_updates:
+            if update_id is None or n["id"] == update_id:
+                n["read"] = True
 
     def add_hotel_booking(self, guest, phone, type_id, start_iso, nights, source="Online"):
         """Traveller pre-booked Margalla View Hotel from Customer -> Stays."""

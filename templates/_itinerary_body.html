@@ -43,14 +43,15 @@
     <h3 class="block-title">{{ b.title }}</h3>
     {% if b.stay %}
       <p class="stay-line">{{ m.icon("bed", "inline") }} {{ b.stay.nights }} Night stay · <b>{{ b.stay.name }}</b>
-        <span class="tag {{ 'good' if b.stay.status in ('Booked', 'Pre-booked') }}">{{ b.stay.status }}</span></p>
+        <span class="tag {{ 'good' if b.stay.status in ('Booked', 'Pre-booked', 'Confirmed by hotel') else 'bad' if 'Declined' in b.stay.status else 'wait' if 'Awaiting' in b.stay.status }}">{{ b.stay.status }}</span></p>
     {% endif %}
 
     <ol class="timeline">
       {% for e in b.events %}
       <li class="ev ev-{{ e.kind }}" data-date="{{ e.date }}">
         <span class="ev-date">{{ e.date|nice_date('%d') }}</span>
-        <span class="ev-text">{% if e.time %}<small>{{ e.time }}</small> {% endif %}{{ e.text }}</span>
+        <span class="ev-text">{% if e.time %}<small>{{ e.time }}</small> {% endif %}{{ e.text }}
+          {% if e.status %}<span class="tag {{ 'good' if 'Confirmed' in e.status else 'bad' if 'Declined' in e.status else 'wait' }}">{{ e.status }}</span>{% endif %}</span>
         {% if editing %}<button class="icon-btn mini" data-event-remove="{{ e.id }}" data-block-id="{{ b.id }}" aria-label="Remove {{ e.text }}">{{ m.icon("close") }}</button>{% endif %}
       </li>
       {% endfor %}

@@ -657,7 +657,9 @@
     });
     if (!res.ok) return;
     btn.classList.add("btn-added");
-    btn.innerHTML = "✓ " + (btn.dataset.prebook ? "Pre-booked" : "Added");
+    // Partner hotels must accept first, so the button says "Requested" until they answer
+    const requested = (res.message || "").startsWith("Request sent");
+    btn.innerHTML = "✓ " + (requested ? "Requested" : btn.dataset.prebook ? "Pre-booked" : "Added");
     btn.disabled = true;
     setBadge(res.count);
     toast(res.message, { link: OTC.itineraryUrl });
@@ -919,6 +921,20 @@
       if (!confirm(empty ? "Start a new empty trip? Your current plan will be cleared." : "Reset everything to the sample trip?")) return;
       const res = await api("/api/reset", { empty });
       if (res.ok) reload(empty ? "New empty trip started" : "Sample trip restored");
+      return;
+    }
+
+    // Owner answers shown to the traveller
+    if ((el = t.closest("[data-update-dismiss]"))) {
+      const id = el.dataset.updateDismiss;
+      const res = await api("/api/updates/read", id ? { id } : {});
+      if (!res.ok) return;
+      const box = $("#travellerUpdates");
+      if (!id) box.remove();
+      else {
+        el.closest(".update").remove();
+        if (!box.querySelector(".update")) box.remove();
+      }
       return;
     }
 

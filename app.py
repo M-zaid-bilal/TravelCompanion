@@ -58,6 +58,7 @@ def inject_globals():
         "now": dt.datetime.now(),
         "itinerary_count": state.item_count(),
         "owner_view": owner_side(),
+        "traveller_updates": state.unread_updates(),
         "restaurant": state.restaurant_profile,
         "booking_horizon": services.booking_horizon(),
     }
@@ -507,8 +508,13 @@ def api_itinerary_add():
                 return fail("Margalla View Hotel has no Standard rooms left for these dates.")
         block, error = state.add_stay(item_id, prebook=bool(data.get("prebook")))
         if hotel_booking and not error:
+            # Linked to the owner's booking so their Accept / Decline shows up here
             block["stay"]["name"] = f"{block['stay']['name']} · Rm {hotel_booking['room']}"
-        msg = None if error else (f"Pre-booked {block['stay']['name']} (pay at hotel)" if data.get("prebook")
+            block["stay"]["booking_id"] = hotel_booking["id"]
+            block["stay"]["status"] = "Awaiting hotel"
+        msg = None if error else (f"Request sent to {all_stays()[item_id]['name']}. You'll see here when they confirm."
+                                  if hotel_booking else
+                                  f"Pre-booked {block['stay']['name']} (pay at hotel)" if data.get("prebook")
                                   else f"{block['stay']['name']} saved to itinerary")
     elif kind == "dining":
         block, error = state.add_dining(item_id)
@@ -546,6 +552,13 @@ def api_itinerary_add():
     action = "booking" if kind == "stay" and data.get("prebook") else "add"
     recommender.log_city(state, block["city"] if kind != "fare" else state.to_city, action)
     return ok(message=msg, count=state.item_count())
+
+
+@app.post("/api/updates/read")
+def api_updates_read():
+    """Dismiss one owner update (id) or all of them."""
+    current_state().mark_updates_read(payload().get("id"))
+    return ok()
 
 
 @app.post("/api/itinerary/day-item")
