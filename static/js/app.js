@@ -757,14 +757,23 @@
     if (form) form.submit();
   });
 
-  async function addItem(btn) {
+  // The Save / Pre-book button waiting on the "Replace your booking?" sheet
+  let pendingReplace = null;
+
+  async function addItem(btn, { replace = false } = {}) {
     const res = await api("/api/itinerary/add", {
       type: btn.dataset.add,
       id: btn.dataset.id,
       prebook: Boolean(btn.dataset.prebook),
       leg: btn.dataset.leg || "",
+      replace,
     });
+    if (replace) {
+      pendingReplace = null;
+      closeModal();
+    }
     if (!res.ok) return;
+    if (res.needs_confirm) return askBeforeReplacing(btn, res.replace);
     btn.classList.add("btn-added");
     // Partner hotels must accept first, so the button says "Requested" until they answer
     const requested = (res.message || "").startsWith("Request sent");
@@ -772,6 +781,31 @@
     btn.disabled = true;
     setBadge(res.count);
     toast(res.message, { link: OTC.itineraryUrl });
+  }
+
+  /* The stop's stay has a live hotel booking: ask before a new stay replaces it.
+     Replace -> the hotel gets a cancellation request; Keep -> nothing changes. */
+  function askBeforeReplacing(btn, r) {
+    pendingReplace = btn;
+    const verb = r.prebook ? "Pre-booking" : "Saving";
+    $("#ttlReplaceStay").textContent = `Replace your ${r.current.split(" · ")[0]} booking?`;
+    $("#rsIntro").textContent = `${verb} ${r.new} replaces the stay for ${r.title}.`;
+    $("#rsCurrent").textContent = r.line;
+    $("#rsHow").textContent = r.requested
+      ? "The hotel is asked to cancel it. It stays in your itinerary as 'Cancellation requested' until they answer; if they keep it, you'll be told."
+      : "You've already asked the hotel to cancel this booking; it stays in your itinerary until they answer.";
+    $("#rsConfirmLabel").textContent = r.requested ? "Replace & request cancellation" : `Replace with ${r.new}`;
+    $("#rsKeep").textContent = `Keep ${r.current.split(" · ")[0]}`;
+    $("[data-replace-stay-confirm]").disabled = false;
+    openModal("replace-stay");
+    setTimeout(() => $("#rsKeep").focus(), 80);   // safest choice gets focus
+  }
+
+  async function confirmReplace(el) {
+    if (!pendingReplace) return closeModal();
+    el.disabled = true;
+    await addItem(pendingReplace, { replace: true });
+    el.disabled = false;
   }
 
   /* ------------------------------------------------------------------------
@@ -1052,6 +1086,7 @@
     // Results
     if ((el = t.closest("[data-tab]"))) return showTab(el.dataset.tab);
     if ((el = t.closest("[data-add]"))) return addItem(el);
+    if ((el = t.closest("[data-replace-stay-confirm]"))) return confirmReplace(el);
 
     // Itinerary
     if ((el = t.closest("[data-leg]")) && el.classList.contains("leg-pill")) return setLeg(el.dataset.leg);

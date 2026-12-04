@@ -211,12 +211,18 @@ def search(state, city_id, sort="match", max_price=None, min_rating=0.0, stay_ty
         return True
 
     shown = [s for s in rows if keep(s)]
+
+    def camping_last(s):
+        """With children under 10, camping is shown but always ranked after the other stays."""
+        return 1 if ctx["children"] and s["type"] == "camping" else 0
+
+    # Every sort order puts camping last for families with children under 10
     keys = {
-        "match": lambda s: (-s["match"], s["price"]),
-        "price": lambda s: (s["price"], -s["rating"]),
-        "nearest": lambda s: (s["spot_dist"] if s["spot_dist"] is not None else 1e9, s["price"]),
-        "rating": lambda s: (-s["rating"], -s["reviews"]),
-        "reviews": lambda s: (-s["reviews"], -s["rating"]),
+        "match": lambda s: (camping_last(s), -s["match"], s["price"]),
+        "price": lambda s: (camping_last(s), s["price"], -s["rating"]),
+        "nearest": lambda s: (camping_last(s), s["spot_dist"] if s["spot_dist"] is not None else 1e9, s["price"]),
+        "rating": lambda s: (camping_last(s), -s["rating"], -s["reviews"]),
+        "reviews": lambda s: (camping_last(s), -s["reviews"], -s["rating"]),
     }
     shown.sort(key=keys.get(sort, keys["match"]))
     picks = sorted((s for s in shown if not s.get("sold_out")), key=keys["match"])[:TOP_PICKS]

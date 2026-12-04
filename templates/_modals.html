@@ -131,6 +131,22 @@
   </div>
 </section>
 
+{# ---------------- Save / Pre-book another stay while the stop's stay has a live hotel booking ----------------
+   Filled by static/js/app.js (addItem) from /api/itinerary/add's "replace" answer. #}
+<section class="sheet" id="modal-replace-stay" role="dialog" aria-modal="true" aria-labelledby="ttlReplaceStay" hidden>
+  <header class="sheet-head"><h2 id="ttlReplaceStay">Replace your booking?</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <p id="rsIntro"></p>
+  <div class="rd-group">
+    <h3>Your booking now</h3>
+    <ul><li id="rsCurrent"></li></ul>
+  </div>
+  <p class="muted small" id="rsHow"></p>
+  <div class="rd-actions">
+    <button type="button" class="btn primary danger-fill" data-replace-stay-confirm>{{ m.icon("bed") }} <span id="rsConfirmLabel">Replace & request cancellation</span></button>
+    <button type="button" class="btn ghost" data-close id="rsKeep">Keep my booking</button>
+  </div>
+</section>
+
 {# ---------------- City picker (Q icon, FR1 pre-set list) ---------------- #}
 <section class="sheet tall" id="modal-city" role="dialog" aria-modal="true" aria-labelledby="ttlCity" hidden>
   <header class="sheet-head"><h2 id="ttlCity">Choose city</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>

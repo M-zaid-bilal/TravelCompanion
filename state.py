@@ -407,7 +407,8 @@ class TripState:
         for b in self.blocks:
             if b["id"] in keep or b.get("source") not in ("plan", "plan-leg"):
                 cleaned.append(b)
-            elif b.get("source") == "plan" and (b["stay"] or b["events"] or b["sights"] or b["dining"] or b["notes"]):
+            elif b.get("source") == "plan" and (b["stay"] or b.get("replaced_stays") or b["events"] or b["sights"]
+                                                or b["dining"] or b["notes"]):
                 b["source"] = "search"          # stop removed, but keep what the traveller added
                 cleaned.append(b)
         self.saved_itinerary["blocks"] = cleaned
@@ -522,12 +523,12 @@ class TripState:
                 if trending_id else {"added_sight": False, "note": None})
         cancel, remove = [], []
         stay = block["stay"]
-        if stay:
-            kind, booking = self.owner_booking_for(stay)
+        for item in self.stays_of(block):
+            kind, booking = self.owner_booking_for(item)
             if booking and booking["status"] in LIVE_BOOKING:
                 cancel.append(self._cancel_line(kind, booking))
             else:
-                remove.append(f"Stay: {stay['name']} ({stay['status']})")
+                remove.append(f"Stay: {item['name']} ({item['status']})")
         for e in block["events"]:
             kind, booking = self.owner_booking_for(e)
             if booking and booking["status"] in LIVE_BOOKING:
@@ -615,7 +616,7 @@ class TripState:
         requests and are kept (with their check-in/out) until the owner answers."""
         requests = []
         keep_ids = set()
-        for item in [block["stay"]] + block["events"]:
+        for item in self.stays_of(block) + block["events"]:
             kind, booking = self.owner_booking_for(item)
             if not booking:
                 continue
@@ -632,6 +633,11 @@ class TripState:
                 block["kind"] = "plan"
         block["events"] = [e for e in block["events"] if e.get("booking_id") in keep_ids
                            or (stay_kept and e["kind"] in ("checkin", "checkout"))]
+        replaced = [s for s in block.get("replaced_stays", []) if s.get("booking_id") in keep_ids]
+        if replaced:
+            block["replaced_stays"] = replaced
+        else:
+            block.pop("replaced_stays", None)
         block["sights"], block["dining"] = [], []
         if keep_ids:
             block["pending_removal"] = True
@@ -642,6 +648,52 @@ class TripState:
             if block.get("source") != "plan" or not keep_plan_stop:
                 self.remove_block(block["id"])            # un-ticking keeps a trip-plan stop's (empty) block
         return requests
+
+    # ----- replacing a stay that has a live hotel booking (Save / Pre-book another) ----
+    @staticmethod
+    def stays_of(block):
+        """The stop's stay plus any replaced stays still waiting for the hotel to cancel."""
+        return ([block["stay"]] if block["stay"] else []) + block.get("replaced_stays", [])
+
+    def find_city_block(self, city_id):
+        """The block a stay for city_id would go into (like ensure_city_block, without creating one)."""
+        start, end = self.dates_for_city(city_id)
+        return next((b for b in self.blocks if b["city"] == city_id and b["kind"] != "transit"
+                     and not (b["end"] < start or b["start"] > end)), None)
+
+    def stay_conflict(self, stay_id):
+        """
+        Saving or pre-booking stay_id would replace the stop's current stay. When that stay is
+        linked to a live hotel booking, returns what the traveller must decide about, else None:
+          same      - it's the same hotel (already requested / booked: don't book twice)
+          line      - 'Margalla View Hotel: stay in Rm 101, 04 Dec–07 Dec (confirmed)'
+          requested - True when the owner must be asked (Pending / Confirmed)
+        """
+        stay = all_stays().get(stay_id)
+        block = self.find_city_block(stay["city"]) if stay else None
+        if not block or not block["stay"]:
+            return None
+        kind, booking = self.owner_booking_for(block["stay"])
+        if not booking or booking["status"] not in LIVE_BOOKING:
+            return None
+        return {"block": block, "same": block["stay"]["id"] == stay_id, "current": block["stay"]["name"],
+                "status": block["stay"]["status"], "line": self._cancel_line(kind, booking),
+                "requested": booking["status"] in ("Pending", "Confirmed"), "title": block["title"]}
+
+    def replace_live_stay(self, block):
+        """Traveller confirmed 'Replace & request cancellation': the old stay moves aside as
+        'Cancellation requested' (the hotel is asked) and the stop is free for the new stay."""
+        stay = block["stay"]
+        kind, booking = self.owner_booking_for(stay)
+        requested = False
+        if booking and booking["status"] in ("Pending", "Confirmed"):
+            self.request_owner_cancellation(kind, booking)
+            requested = True
+        stay["status"] = "Cancellation requested"
+        block.setdefault("replaced_stays", []).append(stay)
+        block["stay"] = None
+        block["events"] = [e for e in block["events"] if e["kind"] not in ("checkin", "checkout")]
+        return requested
 
     # ----- cancellation requests (traveller -> owner -> traveller) ----------
     def request_owner_cancellation(self, kind, booking):
@@ -654,17 +706,22 @@ class TripState:
     def _drop_cancelled_item(self, booking_id):
         """Owner approved: take the stay / table out of the traveller's itinerary."""
         for block in self.blocks:
+            replaced = block.get("replaced_stays", [])
             if block["stay"] and block["stay"].get("booking_id") == booking_id:
                 block["stay"] = None
                 block["events"] = [e for e in block["events"] if e["kind"] not in ("checkin", "checkout")]
                 if block["kind"] == "stay":
                     block["kind"] = "plan"
+            elif any(s.get("booking_id") == booking_id for s in replaced):
+                block["replaced_stays"] = [s for s in replaced if s.get("booking_id") != booking_id]
+                if not block["replaced_stays"]:
+                    block.pop("replaced_stays")
             else:
                 before = len(block["events"])
                 block["events"] = [e for e in block["events"] if e.get("booking_id") != booking_id]
                 if len(block["events"]) == before:
                     continue
-            if block.get("pending_removal") and not (block["stay"] or block["events"]):
+            if block.get("pending_removal") and not (block["stay"] or block["events"] or block.get("replaced_stays")):
                 block.pop("pending_removal")
                 block["notes"] = ""
                 if block.get("source") != "plan" and not block.get("trending"):
@@ -675,6 +732,9 @@ class TripState:
     def _restore_after_kept(self, booking_id, status_text):
         """Owner kept the booking: show its real status again."""
         block = self.set_itinerary_status(booking_id, status_text)
+        for stay in (block or {}).get("replaced_stays", []):
+            if stay.get("booking_id") == booking_id:
+                stay["kept"] = True       # shown as: the hotel kept it, so this stop has two stays
         if block and block.get("pending_removal"):
             block["notes"] = ("You removed this destination, but the owner kept this booking. "
                               "Contact them, or add the destination again.")
@@ -833,9 +893,21 @@ class TripState:
     def set_booking_status(self, booking_id, status):
         booking = self.find_booking(booking_id)
         if booking:
+            previous = booking["status"]
             booking["status"] = status
-            self.tell_traveller_about_table(booking)
+            if status == "Pending" and previous != "Pending":
+                self.tell_traveller_table_reopened(booking)
+            else:
+                self.tell_traveller_about_table(booking)
         return booking
+
+    def tell_traveller_table_reopened(self, booking):
+        """Owner moved a traveller's table back to Pending: the itinerary waits again."""
+        if not booking.get("from_traveller") or self.set_itinerary_status(booking["id"], "Awaiting restaurant") is None:
+            return
+        when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
+        self.notify_traveller(f"{self.restaurant_profile['name']} has not confirmed your table for {booking['party']} "
+                              f"on {when} yet. You'll be told when they answer.", "bad")
 
     def add_booking(self, name, party, phone, date, time, source="App", from_traveller=False):
         """A table booking: added to Current Bookings and raises the live alert on the owner side.
@@ -1081,9 +1153,10 @@ class TripState:
     def set_itinerary_status(self, booking_id, status):
         """Finds the itinerary stay or event linked to an owner booking and sets its status."""
         for block in self.blocks:
-            if block["stay"] and block["stay"].get("booking_id") == booking_id:
-                block["stay"]["status"] = status
-                return block
+            for stay in self.stays_of(block):
+                if stay.get("booking_id") == booking_id:
+                    stay["status"] = status
+                    return block
             for event in block["events"]:
                 if event.get("booking_id") == booking_id:
                     event["status"] = status

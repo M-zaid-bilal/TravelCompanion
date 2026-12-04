@@ -110,7 +110,7 @@ def clean_price(value):
     """Returns an int price or None when the value is not acceptable."""
     try:
         price = int(round(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):        # OverflowError: inf / 1e400
         return None
     return price if MIN_PRICE <= price <= MAX_PRICE else None
 

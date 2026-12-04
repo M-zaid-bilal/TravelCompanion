@@ -45,6 +45,12 @@
       <p class="stay-line">{{ m.icon("bed", "inline") }} {{ b.stay.nights }} Night stay · <b>{{ b.stay.name }}</b>
         <span class="tag {{ 'good' if b.stay.status in ('Booked', 'Pre-booked', 'Confirmed by hotel') else 'bad' if 'Declined' in b.stay.status else 'wait' if 'Awaiting' in b.stay.status or 'Cancellation' in b.stay.status }}">{{ b.stay.status }}</span></p>
     {% endif %}
+    {# A stay you replaced while it had a live hotel booking: shown until the hotel answers the cancellation #}
+    {% for rs in b.replaced_stays or [] %}
+      <p class="stay-line replaced">{{ m.icon("bed", "inline") }} Replaced · <b>{{ rs.name }}</b>
+        <span class="tag {{ 'good' if 'Confirmed' in rs.status else 'wait' }}">{{ rs.status }}</span>
+        {% if rs.kept %}<br><small class="muted">The hotel kept this booking, so this stop has two stays. Contact the hotel, or remove the stop to ask again.</small>{% endif %}</p>
+    {% endfor %}
 
     <ol class="timeline">
       {% for e in b.events %}

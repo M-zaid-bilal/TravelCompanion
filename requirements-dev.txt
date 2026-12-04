@@ -1,0 +1,4 @@
+# Test dependencies (the app itself only needs requirements.txt)
+-r requirements.txt
+pytest>=8
+playwright>=1.45   # only for the opt-in browser tests: pytest -m e2e (then: python -m playwright install chromium)

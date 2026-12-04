@@ -96,6 +96,7 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 
 - **Trip plan:** a trip can have up to 3 more stops after **To**. Search has a stop switcher, and the itinerary keeps one block per stop and one travel block per leg.
 - **Itinerary:** location pills filter the legs, **Edit** changes notes, stops and events, and **Offline view** badges choose what is cached on the phone.
+- **One stay per stop, never replaced silently:** if a stop's stay has a live hotel booking, tapping **Save** or **Pre-book** on another stay first asks **Replace your Margalla View Hotel booking?** with **Replace & request cancellation** or **Keep Margalla View Hotel**. On Replace, the new stay takes the stop, and the old booking stays listed as *Replaced · … Cancellation requested* until the hotel answers. If the hotel keeps it, the stop shows both stays. Booking the same hotel twice is refused.
 
 ---
 
@@ -225,7 +226,7 @@ The **Match score** for each stay is made of:
 | 15%    | Fit for your party (families, couples, solo, groups)                                                                                        |
 | 10%    | What travellers like you say in reviews                                                                                                     |
 
-- Camping is shown but never ranked first for children under 10, and a sold-out partner hotel is never a top pick.
+- Camping is shown but never ranked first for children under 10: it sorts after the other stays in every order (Match, price, rating, nearest, most reviewed) and is never a top pick. The other stays keep the order you chose. A sold-out partner hotel is never a top pick.
 - Each card lists up to two reasons, any caveats, and the full breakdown under *why?*.
 
 **Reviews:**
@@ -294,8 +295,11 @@ TravelCompanion/
 │   └── vendor/mermaid.min.js     (MIT licence)
 ├── docs/screenshots/             Images used in this README
 ├── INTERACTIONS.md               Every control: action, result, requirement + Mermaid diagrams
-├── check_app.py                  Automated end-to-end checks
-└── requirements.txt              Flask, numpy
+├── tests/                        pytest suite: unit/, integration/, regression/, e2e/ (+ conftest.py fixtures)
+├── check_app.py                  Original script-style checks (kept for now)
+├── pytest.ini                    Test paths; browser tests opt-in with -m e2e
+├── requirements.txt              Flask, numpy
+└── requirements-dev.txt          + pytest, playwright (tests only)
 ```
 
 ### How state works
@@ -348,25 +352,33 @@ Out of scope by design: Admin screens, real payments (a mock **Pay** button stan
 
 ## Testing
 
+### pytest suite
+
+```bash
+pip install -r requirements-dev.txt
+pytest                 # unit + integration + regression (~860 tests, about 10 s)
+pytest tests/unit      # one layer at a time
+pytest -m e2e          # opt-in browser tests (needs: python -m playwright install chromium)
+```
+
+| Layer | Folder | What it checks |
+|-------|--------|----------------|
+| Unit | `tests/unit/` | Pure logic with no Flask: fares and booking window, hotel rates / occupancy / free rooms, restaurant hours and prices, the stay Match score, reviews, the recommender, and every `TripState` operation (trip plan, itinerary, tick / untick, cancellation requests, fees, payments, owner actions). |
+| Integration | `tests/integration/` | Every JSON endpoint and page through Flask's test client: traveller, both owner dashboards, the links between roles, trip plan, reviews, untick and cancellation, payments and offline mode. Covers everything `check_app.py` checks, as independent tests. |
+| Regression | `tests/regression/` | One test per bug that was found and fixed, so it can't come back. |
+| End-to-end | `tests/e2e/` | Real headless Chromium clicking through untick → Remove / Edit booking / Keep, the trash icon, the hotel's cancellation fee, the mock Pay sheet, table cancellation and walk-in desk payment. Fails on any console error or browser dialog. |
+
+Each test gets its own session (a fresh `TripState`), so tests don't depend on each other or on their order. Shared fixtures, such as a confirmed Margalla View booking or a booked table, live in `tests/conftest.py`.
+
+Known bugs are kept as tests marked `xfail(strict=True)`, with the reason in the marker; `pytest -rx` lists them (none at the moment). When a bug is fixed, its test starts reporting a failure until the marker is removed, so the fix can't go unnoticed, and the bug gets a test in `tests/regression/`.
+
+### check_app.py
+
 ```bash
 python check_app.py
 ```
 
-It runs end-to-end checks with Flask's test client, so no server or port is needed. It covers:
-
-- every page loading,
-- trip inputs and validation,
-- the itinerary,
-- both owner dashboards,
-- the recommender,
-- stay recommendations and reviews,
-- multi-stop trips,
-- owner answers reaching the traveller,
-- un-ticking and deleting destinations with bookings (cancellation requests, owner approve / keep),
-- cancellation fees, mock payments and desk payments,
-- offline mode.
-
-Each line prints PASS or FAIL, and the last line gives the total.
+The original quick check, kept for now: 186 checks in one script, run in order against one session. No server or port is needed. It prints PASS or FAIL per line and the total at the end.
 
 ## Deployment notes
 

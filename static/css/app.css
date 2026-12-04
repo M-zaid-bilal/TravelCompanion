@@ -764,3 +764,4 @@ button.plan-end:hover, button.plan-end:focus-visible { color: var(--brand, #0b6e
 .pay-amount { white-space: nowrap; }
 .pay-big { font-size: 1.6em; font-weight: 800; margin: .2em 0 .6em; }
 .payments.all-paid { border-color: var(--line); }
+.stay-line.replaced { opacity: .85; font-size: .92em; }

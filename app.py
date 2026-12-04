@@ -371,7 +371,14 @@ def api_trip():
             state.max_budget_pkr = budget
     for key in data:
         if key in incoming:
-            data[key] = int(incoming[key]) if key in ("adults", "children_under_10") else incoming[key]
+            if key in ("adults", "children_under_10"):
+                try:
+                    data[key] = int(incoming[key])
+                except (TypeError, ValueError):
+                    label = "Adults" if key == "adults" else "Children"
+                    return fail(f"{label} must be a whole number.", errors={key: "Must be a number"})
+            else:
+                data[key] = incoming[key]
     # Moving the start date past the end date drags the end date along
     if "start_date" in incoming and "end_date" not in incoming and data["end_date"] < data["start_date"]:
         data["end_date"] = data["start_date"]
@@ -530,6 +537,18 @@ def api_itinerary_add():
         hotel_booking = None
         stay_city = all_stays().get(item_id, {}).get("city", state.to_city)
         stay_start, stay_end = state.dates_for_city(stay_city)
+        # The stop already has a stay with a live hotel booking: never replace it silently.
+        conflict = state.stay_conflict(item_id) if item_id in all_stays() else None
+        new_name = all_stays().get(item_id, {}).get("name", "This stay")
+        if conflict and conflict["same"]:
+            return fail(f"You already have {conflict['current']} for {conflict['title']} ({conflict['status']}). "
+                        "Open the itinerary to see it.")
+        if conflict and not data.get("replace"):
+            return ok(needs_confirm=True, count=state.item_count(), replace={
+                "title": conflict["title"], "current": conflict["current"], "new": new_name,
+                "line": conflict["line"], "requested": conflict["requested"], "prebook": bool(data.get("prebook"))})
+        if conflict and conflict["requested"] and state.offline_mode:
+            return fail("You are offline. Asking the hotel to cancel your booking needs internet.", 503)
         if data.get("prebook"):
             window_error = services.booking_window_error(dt.date.fromisoformat(stay_start),
                                                          dt.date.fromisoformat(stay_end), "Hotel bookings")
@@ -544,6 +563,7 @@ def api_itinerary_add():
                                                                         - dt.date.fromisoformat(stay_start)).days))
             if not hotel_booking:
                 return fail("Margalla View Hotel has no Standard rooms left for these dates.")
+        cancel_sent = state.replace_live_stay(conflict["block"]) if conflict else False
         block, error = state.add_stay(item_id, prebook=bool(data.get("prebook")))
         if hotel_booking and not error:
             # Linked to the owner's booking so their Accept / Decline shows up here
@@ -554,6 +574,10 @@ def api_itinerary_add():
                                   if hotel_booking else
                                   f"Pre-booked {block['stay']['name']} (pay at hotel)" if data.get("prebook")
                                   else f"{block['stay']['name']} saved to itinerary")
+        if msg and conflict:
+            msg += (f" Cancellation request sent to {state.hotel_profile['name']} for your old booking; it shows as "
+                    "'Cancellation requested' until they answer." if cancel_sent else
+                    f" Your old booking at {conflict['current']} is still waiting for the hotel to cancel it.")
     elif kind == "dining":
         block, error = state.add_dining(item_id)
         msg = None if error else f"{all_dining()[item_id]['name']} added to your {block['title']} plan"

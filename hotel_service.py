@@ -100,7 +100,7 @@ def free_rooms(state, type_id, start, end):
 def clean_rate(value):
     try:
         rate = int(round(float(value) / 100.0)) * 100
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):        # OverflowError: inf / 1e400
         return None
     return rate if MIN_RATE <= rate <= MAX_RATE else None
 
