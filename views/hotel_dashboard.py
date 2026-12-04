@@ -50,7 +50,8 @@ def hotel_context(state):
     pending = [b for b in bookings if b["status"] == "Pending"]
     cancel_requests = [b for b in bookings if b["status"] == CANCEL_REQUESTED]
     rooms = [dict(r, type_name=hs.TYPE_BY_ID[r["type"]]["name"], type_short=hs.TYPE_BY_ID[r["type"]]["short"],
-                  status_text=hs.STATUS_TEXT[r["status"]], locked=r["status"] in hs.OCCUPIED)
+                  status_text=hs.STATUS_TEXT[r["status"]] + (" · not for sale" if r.get("stop_sale") else ""),
+                  locked=r["status"] in hs.OCCUPIED)
              for r in state.hotel_rooms]
     by_type = []
     for t in ROOM_TYPES:
@@ -237,15 +238,39 @@ def api_room_status():
     if status == "closed" and room["status"] in hs.OCCUPIED:
         return fail(f"Rm {number} has a guest. Check them out before closing the room.")
     was_walk_in, paid = room["status"] == "booked", bool(room.get("paid_at_desk"))
+    off_sale = bool(room.get("stop_sale"))
     checkout = status == "available" and room["status"] in hs.OCCUPIED
     state.set_room_status(number, status)
     if checkout:
         note = "" if not was_walk_in else (" Paid at the desk." if paid else
                                            " Payment was not marked as received at the desk.")
-        return ok(message=f"Rm {number} checked out and available.{note}", occupancy=hs.occupancy(state.hotel_rooms))
+        after = "closed (you stopped selling it)" if off_sale else "available"
+        return ok(message=f"Rm {number} checked out and {after}.{note}", occupancy=hs.occupancy(state.hotel_rooms))
     text = {"available": "is available for booking", "closed": "is closed (not sold to travellers)",
             "booked": "is marked booked (walk-in)"}[status]
     return ok(message=f"Rm {number} {text}", occupancy=hs.occupancy(state.hotel_rooms))
+
+
+@bp.post("/api/hotel/rooms/sale")
+def api_room_sale():
+    """ON/OFF on a room with a guest today: stop or resume selling it for new bookings.
+    (A free room uses /api/hotel/rooms/status: available / closed.)"""
+    state = current_state()
+    data = payload()
+    try:
+        number = int(data.get("number"))
+    except (TypeError, ValueError):
+        return fail("Unknown room")
+    room = state.find_room(number)
+    if not room:
+        return fail("Unknown room")
+    if room["status"] not in hs.OCCUPIED:
+        return fail(f"Rm {number} has no guest today. Use the switch to open or close it.")
+    on = bool(data.get("on"))
+    state.set_room_sale(number, on)
+    text = ("is on sale again for new bookings" if on else
+            "won't be sold for new bookings. The current guest stays; it closes when they check out")
+    return ok(message=f"Rm {number} {text}.", occupancy=hs.occupancy(state.hotel_rooms))
 
 
 @bp.post("/api/hotel/view-as-traveller")

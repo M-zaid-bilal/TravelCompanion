@@ -190,7 +190,8 @@ Without them, **Continue with Google** is greyed out with a note saying it isn't
 - **Cancellation requests:** **Approve cancellation…** offers **No charge**, **Full charge** (the whole stay) or a **Custom fee** (PKR 1 up to the stay total); **Keep booking** leaves it as it was. The guest pays any fee in the app.
 - **Desk payments:** walk-in and phone guests pay at the hotel (cash or cheque). Use **Mark paid at desk** on a phone booking (*view all* or **View**) or on a walk-in room; check-out says whether the walk-in paid.
 - **Daily Rates Controls:** pick any date up to 6 months ahead, adjust with −/+ PKR 500 or type a rate, then **Apply Rates** or **Reset**.
-- **Room Status:** switch a free room ON or OFF. Tap a room for walk-in, check-out or maintenance.
+- **Room Status:** switch a free room ON or OFF (open for sale / closed). A room with a guest today (🔒) has its own switch: OFF stops selling it for any new booking while the guest stays, and it becomes Closed when they check out. Tap a room for walk-in, check-out or maintenance.
+- **Which rooms travellers can get:** a room is offered for a stay when it isn't closed or off sale and has no Pending, Confirmed or Cancel-requested booking overlapping those dates. Today's guests only block stays that start today, since they'll have left by a later date.
 - **Calendar tab:** arrivals and rates month by month.
 - **Guest Reviews** with owner replies.
 

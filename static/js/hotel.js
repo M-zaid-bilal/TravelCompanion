@@ -190,6 +190,12 @@
       location.href = url.toString();
       return;
     }
+    if (t.matches("[data-room-sale]")) {
+      const res = await api("/api/hotel/rooms/sale", { number: Number(t.dataset.roomSale), on: t.checked });
+      if (res.ok) reload(res.message);
+      else t.checked = !t.checked;
+      return;
+    }
     if (t.matches("[data-room-toggle]")) {
       const res = await setRoom(Number(t.dataset.roomToggle), t.checked ? "available" : "closed");
       if (!res.ok) t.checked = !t.checked;

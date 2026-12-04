@@ -9,6 +9,11 @@
   <div class="room-state">
     {% if r.locked %}
       <span class="lock" aria-hidden="true">🔒</span>
+      {# Guest stays; OFF stops selling it for new bookings (closes after check-out) #}
+      <label class="switch-sm" title="Sell for new bookings">
+        <input type="checkbox" data-room-sale="{{ r.number }}" {{ '' if r.stop_sale else 'checked' }}
+               aria-label="Rm {{ r.number }} sold for new bookings (current guest stays)">
+        <span>{{ 'OFF' if r.stop_sale else 'ON' }}</span></label>
     {% else %}
       <label class="switch-sm" title="Open for booking">
         <input type="checkbox" data-room-toggle="{{ r.number }}" {{ 'checked' if r.status == 'available' }}

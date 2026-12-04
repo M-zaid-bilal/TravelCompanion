@@ -1111,7 +1111,20 @@ class TripState:
         if room:
             if status != "booked":
                 room.pop("paid_at_desk", None)            # check-out / closing ends the walk-in's stay
+            if status == "available" and room.pop("stop_sale", False) and room["status"] in hs.OCCUPIED:
+                status = "closed"                         # owner stopped selling it: closed once the guest leaves
             room["status"] = status
+        return room
+
+    def set_room_sale(self, number, on):
+        """Owner's ON/OFF switch on a room that has a guest today: OFF stops selling it for any
+        new booking (the current guest stays); it becomes Closed when they check out."""
+        room = self.find_room(number)
+        if room:
+            if on:
+                room.pop("stop_sale", None)
+            else:
+                room["stop_sale"] = True
         return room
 
     def decide_hotel_booking(self, booking_id, accept):

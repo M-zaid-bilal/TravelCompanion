@@ -89,7 +89,7 @@ def free_rooms(state, type_id, start, end):
              if b["status"] in HOLDS_ROOM and overlaps(b, start, end)}
     out = []
     for r in state.hotel_rooms:
-        if r["type"] != type_id or r["status"] == "closed" or r["number"] in taken:
+        if r["type"] != type_id or r["status"] == "closed" or r.get("stop_sale") or r["number"] in taken:
             continue
         if start <= today() and r["status"] in OCCUPIED:
             continue
