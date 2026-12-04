@@ -6,11 +6,21 @@ browser context (own cookies -> own session -> fresh TripState). Console errors,
 page errors and unexpected browser dialogs fail the test.
 """
 
+import os
 import threading
 
 import pytest
 
-playwright_api = pytest.importorskip("playwright.sync_api", reason="pip install playwright  (see requirements-dev.txt)")
+# Locally a missing browser just skips these tests; in CI (GitHub sets CI=true) it must fail,
+# so a broken browser install can't turn the job green with every test skipped.
+IN_CI = bool(os.environ.get("CI"))
+
+try:
+    import playwright.sync_api as playwright_api
+except ImportError:
+    if IN_CI:
+        raise
+    pytest.skip("pip install playwright  (see requirements-dev.txt)", allow_module_level=True)
 
 from werkzeug.serving import make_server  # noqa: E402
 
@@ -37,7 +47,10 @@ def browser():
             try:
                 b = p.chromium.launch(executable_path="/usr/bin/chromium")
             except Exception as exc:                       # no browser installed
-                pytest.skip(f"Chromium not available ({exc}); run: python -m playwright install chromium")
+                message = f"Chromium not available ({exc}); run: python -m playwright install chromium"
+                if IN_CI:
+                    pytest.fail(message)
+                pytest.skip(message)
         yield b
         b.close()
 

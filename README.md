@@ -1,5 +1,7 @@
 # Our Travel Companion v1.0.0
 
+[![Tests](https://github.com/M-zaid-bilal/TravelCompanion/actions/workflows/tests.yml/badge.svg)](https://github.com/M-zaid-bilal/TravelCompanion/actions/workflows/tests.yml)
+
 A working Python (Flask) web prototype of a travel app for Pakistan and South Asia, built from our PRD and hand-sketched wireframes. One app covers three roles that talk to each other: the **Traveller**, the **Restaurant Owner** and the **Hotel Owner**.
 
 <p align="center">
@@ -295,6 +297,7 @@ TravelCompanion/
 │   └── vendor/mermaid.min.js     (MIT licence)
 ├── docs/screenshots/             Images used in this README
 ├── INTERACTIONS.md               Every control: action, result, requirement + Mermaid diagrams
+├── .github/workflows/tests.yml   CI: runs the tests on every push and pull request
 ├── tests/                        pytest suite: unit/, integration/, regression/, e2e/ (+ conftest.py fixtures)
 ├── check_app.py                  Original script-style checks (kept for now)
 ├── pytest.ini                    Test paths; browser tests opt-in with -m e2e
@@ -371,6 +374,15 @@ pytest -m e2e          # opt-in browser tests (needs: python -m playwright insta
 Each test gets its own session (a fresh `TripState`), so tests don't depend on each other or on their order. Shared fixtures, such as a confirmed Margalla View booking or a booked table, live in `tests/conftest.py`.
 
 Known bugs are kept as tests marked `xfail(strict=True)`, with the reason in the marker; `pytest -rx` lists them (none at the moment). When a bug is fixed, its test starts reporting a failure until the marker is removed, so the fix can't go unnoticed, and the bug gets a test in `tests/regression/`.
+
+### Continuous integration
+
+GitHub Actions (`.github/workflows/tests.yml`) runs on every push and pull request, and from the Actions tab (**Run workflow**):
+
+- **tests:** `pytest` and `python check_app.py` on Python 3.12 and 3.13.
+- **e2e:** installs Chromium and runs `pytest -m e2e`. In CI a missing browser fails the job instead of skipping the tests.
+
+The badge at the top of this README shows the result for the latest run.
 
 ### check_app.py
 
