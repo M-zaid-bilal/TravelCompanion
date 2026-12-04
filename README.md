@@ -35,20 +35,20 @@ Open **http://127.0.0.1:5000**. If port 5000 is busy, run `PORT=8000 python app.
 
 ## Accounts and sign-in
 
-| Who | How they sign in | What they can do |
-|-----|------------------|------------------|
-| **Guest** | Nobody signed in | Search, plan and book; the trip lives in this browser only. Sharing, inviting, calendar sync, writing reviews and the profile need an account. |
-| **Traveller** | **Create account** (name, email, optional mobile, password) or **Continue with Google** | Everything a guest can, plus the trip is **saved to the account**: it's there in another browser and after a server restart. Signing in moves the guest's trip into the account if the account has none yet. |
-| **Ali's Kitchen owner** | Owner account | `/restaurant` and `/restaurant/menu` |
-| **Margalla View owner** | Owner account | `/hotel` |
+| Who                           | How they sign in                                                                                    | What they can do                                                                                                                                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Guest**               | Nobody signed in                                                                                    | Search, plan and book; the trip lives in this browser only. Sharing, inviting, calendar sync, writing reviews and the profile need an account.                                                                     |
+| **Traveller**           | **Create account** (name, email, optional mobile, password) or **Continue with Google** | Everything a guest can, plus the trip is **saved to the account**: it's there in another browser and after a server restart. Signing in moves the guest's trip into the account if the account has none yet. |
+| **Ali's Kitchen owner** | Owner account                                                                                       | `/restaurant` and `/restaurant/menu`                                                                                                                                                                           |
+| **Margalla View owner** | Owner account                                                                                       | `/hotel`                                                                                                                                                                                                         |
 
 **Demo accounts** (created on first start; listed on the sign-in page in demo mode):
 
-| Role | Email | Password |
-|------|-------|----------|
-| Traveller | `ayesha.khan@example.com` | `travel123` |
-| Ali's Kitchen owner | `ali@aliskitchen.pk` | `kitchen123` |
-| Margalla View owner | `owner@margallaview.pk` | `margalla123` |
+| Role                | Email                       | Password        |
+| ------------------- | --------------------------- | --------------- |
+| Traveller           | `ayesha.khan@example.com` | `travel123`   |
+| Ali's Kitchen owner | `ali@aliskitchen.pk`      | `kitchen123`  |
+| Margalla View owner | `owner@margallaview.pk`   | `margalla123` |
 
 - **Passwords** are stored only as salted scrypt hashes (Werkzeug), never in plain text. They need 8+ characters with letters and a number. After 5 wrong attempts, sign-in pauses for a minute. A wrong email and a wrong password get the same message, so nobody can probe which emails have accounts.
 - **Owner dashboards** need that owner signed in. A guest is sent to the sign-in page, which says whose account is needed. A traveller (or the other owner) gets "not allowed". Booking a table at Ali's Kitchen stays open to travellers.
@@ -192,17 +192,17 @@ Without them, **Continue with Google** is greyed out with a note saying it isn't
 
 The traveller and the owners can be in different browsers: they share one restaurant and one hotel. In demo mode, the prototype bar also lets you play every role in one browser.
 
-| Traveller does                                                                   | Owner sees                                                                                                            | Traveller then sees                                                                         |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **Pre-book** Margalla View Hotel (Search → Stays)                         | Incoming Booking Alert, bell +1, room *Held*                                                                        | Itinerary: **Awaiting hotel**                                                         |
-|                                                                                  | Owner taps ✓ or ✕                                                                                                   | **Confirmed by hotel** / **Declined by hotel**, plus an update banner           |
-| **Book table** at Ali's Kitchen (Search → Dining)                         | New booking in Current Bookings + live alert                                                                          | Itinerary: **Awaiting restaurant**                                                    |
-|                                                                                  | Owner confirms or declines                                                                                            | **Confirmed by restaurant** / **Declined by restaurant**, plus an update banner |
-| Un-ticks Islamabad (or Karachi), or deletes its block, and taps **Remove & request cancellation** | Booking shows **Cancel requested** with **Approve cancellation** / **Keep booking** (hotel bell +1) | Itinerary: **Cancellation requested**                                                 |
-|                                                                                  | Owner approves (hotel: no charge, full charge or custom fee)                                                          | Booking removed from the itinerary (room released), plus an update banner; a fee shows under **Payments** with **Pay** |
-|                                                                                  | Owner keeps the booking                                                                                               | Back to **Confirmed by hotel / restaurant**, plus an update banner                    |
-| Browses Dining in Karachi                                                        | Owner's promotions, offers, prices, sold-out dishes and opening hours                                                 | Shown on Ali's Kitchen's card                                                               |
-| Browses Stays in Islamabad                                                       | Owner's Daily Rates and Room Status                                                                                   | *Live rate* and *N rooms left* on Margalla View Hotel                                   |
+| Traveller does                                                                                          | Owner sees                                                                                                            | Traveller then sees                                                                                                                |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Pre-book** Margalla View Hotel (Search → Stays)                                                | Incoming Booking Alert, bell +1, room *Held*                                                                        | Itinerary: **Awaiting hotel**                                                                                                |
+|                                                                                                         | Owner taps ✓ or ✕                                                                                                   | **Confirmed by hotel** / **Declined by hotel**, plus an update banner                                                  |
+| **Book table** at Ali's Kitchen (Search → Dining)                                                | New booking in Current Bookings + live alert                                                                          | Itinerary: **Awaiting restaurant**                                                                                           |
+|                                                                                                         | Owner confirms or declines                                                                                            | **Confirmed by restaurant** / **Declined by restaurant**, plus an update banner                                        |
+| Un-ticks Islamabad (or Karachi), or deletes its block, and taps **Remove & request cancellation** | Booking shows **Cancel requested** with **Approve cancellation** / **Keep booking** (hotel bell +1) | Itinerary: **Cancellation requested**                                                                                        |
+|                                                                                                         | Owner approves (hotel: no charge, full charge or custom fee)                                                          | Booking removed from the itinerary (room released), plus an update banner; a fee shows under **Payments** with **Pay** |
+|                                                                                                         | Owner keeps the booking                                                                                               | Back to **Confirmed by hotel / restaurant**, plus an update banner                                                           |
+| Browses Dining in Karachi                                                                               | Owner's promotions, offers, prices, sold-out dishes and opening hours                                                 | Shown on Ali's Kitchen's card                                                                                                      |
+| Browses Stays in Islamabad                                                                              | Owner's Daily Rates and Room Status                                                                                   | *Live rate* and *N rooms left* on Margalla View Hotel                                                                          |
 
 Use **Preview as traveller** on either owner side to jump straight to the matching search results.
 
@@ -393,9 +393,9 @@ Every button calls a JSON endpoint. The endpoint changes the `TripState` and ret
 | Hotel: real-time status, avoid overbooking        | Room Status switches, Daily Rates, occupancy, room held on request                                                                                                                               |
 | Hotel: notifications for new bookings             | Bell + Incoming Booking Alerts (accept / decline / view)                                                                                                                                         |
 | Traveller: hear back from owners                  | *Awaiting* → *Confirmed / Declined by hotel or restaurant* + update banner                                                                                                                  |
-| Remove a destination / cancel a booking           | Un-tick a card or delete a block: Remove / Edit booking instead / Keep sheet; live bookings become cancellation requests the owner approves or keeps                                        |
-| Accounts (FR9)                                    | Sign up / sign in with hashed passwords or Google; trip saved to the account; owner-only dashboards; guests browse and plan                     |
-| Cancellation fee + payment                        | Hotel approves with no charge, full charge or custom fee; traveller pays in **Payments** (mock, non-refundable); walk-in / phone guests marked *paid at desk*                                |
+| Remove a destination / cancel a booking           | Un-tick a card or delete a block: Remove / Edit booking instead / Keep sheet; live bookings become cancellation requests the owner approves or keeps                                             |
+| Accounts (FR9)                                    | Sign up / sign in with hashed passwords or Google; trip saved to the account; owner-only dashboards; guests browse and plan                                                                      |
+| Cancellation fee + payment                        | Hotel approves with no charge, full charge or custom fee; traveller pays in **Payments** (mock, non-refundable); walk-in / phone guests marked *paid at desk*                            |
 
 Out of scope by design: Admin screens, real payments (a mock **Pay** button stands in, with no external API), email verification and password-reset emails.
 
@@ -412,12 +412,12 @@ pytest tests/unit      # one layer at a time
 pytest -m e2e          # opt-in browser tests (needs: python -m playwright install chromium)
 ```
 
-| Layer | Folder | What it checks |
-|-------|--------|----------------|
-| Unit | `tests/unit/` | Pure logic with no Flask: fares and booking window, hotel rates / occupancy / free rooms, restaurant hours and prices, the stay Match score, reviews, the recommender, and every `TripState` operation (trip plan, itinerary, tick / untick, cancellation requests, fees, payments, owner actions). |
-| Integration | `tests/integration/` | Every JSON endpoint and page through Flask's test client: traveller, both owner dashboards, the links between roles, trip plan, reviews, untick and cancellation, payments and offline mode. Covers everything `check_app.py` checks, as independent tests. |
-| Regression | `tests/regression/` | One test per bug that was found and fixed, so it can't come back. |
-| End-to-end | `tests/e2e/` | Real headless Chromium clicking through untick → Remove / Edit booking / Keep, the trash icon, the hotel's cancellation fee, the mock Pay sheet, table cancellation and walk-in desk payment. Fails on any console error or browser dialog. |
+| Layer       | Folder                 | What it checks                                                                                                                                                                                                                                                                                        |
+| ----------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit        | `tests/unit/`        | Pure logic with no Flask: fares and booking window, hotel rates / occupancy / free rooms, restaurant hours and prices, the stay Match score, reviews, the recommender, and every `TripState` operation (trip plan, itinerary, tick / untick, cancellation requests, fees, payments, owner actions). |
+| Integration | `tests/integration/` | Every JSON endpoint and page through Flask's test client: traveller, both owner dashboards, the links between roles, trip plan, reviews, untick and cancellation, payments and offline mode. Covers everything `check_app.py` checks, as independent tests.                                         |
+| Regression  | `tests/regression/`  | One test per bug that was found and fixed, so it can't come back.                                                                                                                                                                                                                                     |
+| End-to-end  | `tests/e2e/`         | Real headless Chromium clicking through untick → Remove / Edit booking / Keep, the trash icon, the hotel's cancellation fee, the mock Pay sheet, table cancellation and walk-in desk payment. Fails on any console error or browser dialog.                                                          |
 
 Each test gets its own browser session, a fresh temporary database (only the demo accounts) and a fresh shared restaurant + hotel, so tests don't depend on each other or on their order. Tests marked `@pytest.mark.signed_in` start signed in as the demo traveller. Most feature tests run with the owner-login check off; `tests/integration/test_auth.py` and the browser tests run with it on, and cover sign-up, sign-in, hashing, owner-only access, two browsers (traveller + owner), restarts, the demo switch and Google (with a fake Google). Tests use a cheap password hash and skip disk syncs (`OTC_HASH_METHOD`, `OTC_DB_FAST`) only to run fast. Shared fixtures, such as a confirmed Margalla View booking or a booked table, live in `tests/conftest.py`.
 
