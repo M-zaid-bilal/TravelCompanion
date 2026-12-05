@@ -5,6 +5,7 @@
 {% block screen %}
 <header class="app-head">
   <div class="grow"><small class="eyebrow">Help · {{ role_titles[role] }}</small><h1>User guide</h1></div>
+  {{ m.bell_button() }}
 </header>
 
 {% if demo_mode %}

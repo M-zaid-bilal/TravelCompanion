@@ -84,7 +84,7 @@ On **Margalla View Hotel** (Islamabad), tap **Pre-book**. Pre-booking is free. T
 
 On **Ali's Kitchen** (Karachi), tap **Book table**, then enter the guest name, mobile number, party size, date and time (it must be within opening hours). The table appears as **Awaiting restaurant**, then **Confirmed** or **Declined**.
 
-After either booking, a **Send updates** sheet lets you send the booking details by WhatsApp or email (see [section 6](#6-whatsapp-and-email-updates)).
+After either booking, you and the restaurant or hotel are notified automatically: in the app (the 🔔 bell) and by WhatsApp and email (see [section 6](#6-whatsapp-and-email-updates)).
 
 ---
 
@@ -137,7 +137,11 @@ To pay a fee, tap **Pay** and choose card, JazzCash or Easypaisa. You get a rece
 ## 6. WhatsApp and email updates
 <!-- roles: traveller restaurant hotel -->
 
-Every booking and cancellation can be sent by **WhatsApp** and **email** to both the **customer** and the **restaurant or hotel**:
+You don't need to do anything: every booking and cancellation is sent **automatically** to both the **customer** and the **restaurant or hotel**, on every channel available:
+
+- **In the app**: the 🔔 **bell** at the top of every screen. Tap it to see them all. For travellers, the red number shows how many are new. For owners, it shows bookings waiting for your answer (you can answer them in the popup), and a red dot means new notifications.
+- **WhatsApp**: to the mobile number.
+- **Email**: to the email address.
 
 | What happened                        | Customer | Restaurant / hotel |
 | ------------------------------------ | :------: | :----------------: |
@@ -146,15 +150,9 @@ Every booking and cancellation can be sent by **WhatsApp** and **email** to both
 | A cancellation is requested          |    ✓     |         ✓          |
 | A cancellation is approved or refused |    ✓     |         ✓          |
 
-**How to send them:**
+**Message log:** tap **Messages** in the top bar to see every WhatsApp and email message and whether it was **Sent**. If one **Failed** (for example, no internet), tap **Retry**.
 
-1. After the action, the **Send updates** sheet opens. Each message has a button.
-2. Tap **WhatsApp** to open WhatsApp with the message already written to the right number, or **Email** to open your email app with the subject and message filled in.
-3. Press send in WhatsApp or your email app.
-
-Missed one? Tap **Messages** in the top bar to see all your messages and send any of them again. Messages you've sent are marked *Sent*.
-
-**Where messages go:** WhatsApp goes to the mobile number on the booking; email goes to the email address on the traveller's account. If you book without signing in, there's no email on file, so only WhatsApp is offered (when the booking has a mobile number).
+**Where messages go:** WhatsApp goes to the mobile number on the booking; email goes to the email address on the traveller's account. If you book without signing in, there's no email on file, so you get WhatsApp only (when the booking has a mobile number).
 
 ---
 
@@ -170,7 +168,7 @@ Invite family members so they can **plan the same trip with you**.
 3. Choose a permission:
    - **Can edit**: they can add and remove plans, book, and change notes, just like you.
    - **Can view**: they can only look at the trip.
-4. Tap **Send invite**, then send the invite link with the **WhatsApp** or **Email** button.
+4. Tap **Send invite**. The invite link is sent to them automatically by WhatsApp or email.
 
 **When you're invited:**
 
@@ -194,6 +192,8 @@ Sign in with the restaurant owner account (demo: `ali@aliskitchen.pk` / `kitchen
 
 <img src="docs/screenshots/restaurant_dashboard.png" width="260" alt="Restaurant dashboard">
 
+The 🔔 **bell** at the top of each screen shows how many bookings and cancellation requests are waiting. Tap it to confirm, decline, approve or keep them right there, and to see your notifications.
+
 ### Dashboard
 
 | Section              | What you can do                                                                                    |
@@ -203,7 +203,7 @@ Sign in with the restaurant owner account (demo: `ali@aliskitchen.pk` / `kitchen
 | **Popular Dishes**   | **Promote** a dish for a number of days                                                              |
 | **Current Bookings** | **Confirm** or **Decline** each booking, or **Confirm all bookings**. Bookings outside opening hours are flagged. |
 
-**Cancellation requests** show as *Cancel requested* in Current Bookings. Tap **Approve cancellation** or **Keep booking**. The customer is told in the app, and the **Send updates** sheet lets you message them on WhatsApp or by email.
+**Cancellation requests** show as *Cancel requested* in Current Bookings. Tap **Approve cancellation** or **Keep booking**. The customer is told automatically: in the app, by WhatsApp and by email.
 
 ### Menu Management
 
@@ -228,10 +228,10 @@ The bottom bar has three tabs: **Dashboard**, **Rooms** and **Calendar**.
 
 ### New bookings
 
-New bookings appear under **Incoming Booking Alerts**. The **bell** shows how many are waiting, including cancellation requests.
+New bookings appear under **Incoming Booking Alerts**. The 🔔 **bell** at the top shows how many are waiting, including cancellation requests. Tap it to answer them; your notifications are listed underneath. A red dot on the bell means new notifications with nothing waiting for an answer.
 
 - Tap **✓** to accept or **✕** to decline. Tap **View** for the details.
-- The guest's stay updates in their itinerary straight away, and you can message them from the **Send updates** sheet.
+- The guest's stay updates in their itinerary straight away, and they're told by WhatsApp and email automatically.
 
 ### Cancellation requests
 
@@ -275,8 +275,8 @@ No. Pre-booking and the hotel's confirmation are free. The only possible charge 
 **Why didn't my invite link open?**
 You must sign in with the same email or mobile number the invite was sent to. Ask the trip owner to check the address, or invite you again.
 
-**I closed the Send updates sheet before sending. Can I still send the message?**
-Yes. Tap **Messages** in the top bar and use the WhatsApp or Email button there.
+**Did my message really go out?**
+Tap **Messages** in the top bar. Each message shows *Sent*, *Failed* (tap **Retry**) or *Not set up* (WhatsApp or email hasn't been connected to the app yet).
 
 **Can I book the same hotel twice for one stop?**
 No. If you pick a different stay for a stop that already has a booking, the app asks whether to replace it and sends the old hotel a cancellation request.

@@ -22,6 +22,7 @@
     </p>
   </div>
   <a class="btn small ghost" href="{{ url_for(state.last_home) }}">{{ m.icon("edit") }} Edit</a>
+  {{ m.bell_button() }}
 </header>
 {% if plan and not state.offline_mode %}
 {# Trip plan switcher: pick which destination to search. Edits sync to the itinerary. #}

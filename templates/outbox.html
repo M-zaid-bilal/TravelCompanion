@@ -1,24 +1,34 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
-{% block title %}Messages{% endblock %}
+{% block title %}Message log{% endblock %}
 
 {% block screen %}
 <header class="app-head">
-  <div class="grow"><small class="eyebrow">WhatsApp &amp; email</small><h1>Messages</h1></div>
+  <div class="grow"><small class="eyebrow">WhatsApp &amp; email</small><h1>Message log</h1></div>
+  {{ m.bell_button() }}
 </header>
-<p class="muted small pad">Booking, cancellation and invite messages for
-  {% if user and user.role == 'restaurant' %}{{ state.restaurant_profile.name }} and its customers
-  {% elif user and user.role == 'hotel' %}{{ state.hotel_profile.name }} and its guests
-  {% else %}your trip{% endif %}. Tap a button to send it from WhatsApp or your email app.</p>
+<p class="muted small pad">Booking, cancellation and invite messages are sent automatically on every channel available
+  {% if user and user.role == 'restaurant' %}for {{ state.restaurant_profile.name }} and its customers
+  {%- elif user and user.role == 'hotel' %}for {{ state.hotel_profile.name }} and its guests
+  {%- else %}for your trip{%- endif %}.</p>
+<p class="channel-setup">
+  WhatsApp: <b>{{ {'twilio': 'on (Twilio)', 'meta': 'on (WhatsApp Cloud API)'}.get(channels.whatsapp, 'not set up') }}</b> ·
+  Email: <b>{{ 'on (SMTP)' if channels.email else 'not set up' }}</b>
+  {% if not channels.enabled %}· <b>sending switched off</b>{% endif %}
+</p>
 {% if messages %}
 <ul class="msg-list">
   {% for msg in messages %}
   <li class="msg {{ msg.channel }}">
     <div class="grow"><b>{{ msg.subject }}</b>
       <small class="muted">To {{ msg.name }}{% if msg.audience in ('restaurant', 'hotel') %} ({{ msg.audience }}){% endif %} · {{ 'WhatsApp' if msg.channel == 'whatsapp' else 'Email' }} {{ msg.to }} · {{ msg.at }}</small>
-      <p>{{ msg.body }}</p></div>
-    <a class="btn small {{ 'primary' if msg.status != 'Sent' else 'ghost' }}" href="{{ msg.link }}" target="_blank" rel="noopener"
-       data-message-sent="{{ msg.id }}">{{ m.icon("chat" if msg.channel == 'whatsapp' else "mail") }} {{ 'Send again' if msg.status == 'Sent' else ('WhatsApp' if msg.channel == 'whatsapp' else 'Email') }}</a>
+      <p>{{ msg.body }}</p>
+      {% if msg.error %}<small class="muted">{{ msg.error }}</small>{% endif %}</div>
+    <div class="stack-right">
+      <span class="msg-status {{ (msg.status or 'sending')|lower|replace(' ', '-') }}">{{ msg.status }}</span>
+      {% if msg.status in ('Failed', 'Not set up', 'Not sent') %}
+      <button type="button" class="btn tiny ghost" data-message-retry="{{ msg.id }}">Retry</button>{% endif %}
+    </div>
   </li>
   {% endfor %}
 </ul>
@@ -29,8 +39,8 @@
 
 {% block notes %}
 <ul class="notes">
-  <li>Each booking and cancellation makes a WhatsApp and an email message for the customer and for the restaurant / hotel.</li>
-  <li>The buttons open WhatsApp (wa.me) or your email app with the message filled in, the same way Share itinerary works.</li>
+  <li>Every booking and cancellation is sent <b>automatically</b> by WhatsApp and email to the customer and the restaurant / hotel, and shows in the <b>bell</b> in the app.</li>
+  <li>To really send, add SMTP (email) and Twilio or WhatsApp Cloud API keys to <code>.env</code> (see <code>.env.example</code>). Without them, messages are logged as <i>Not set up</i>; <b>Retry</b> sends them once the keys are in.</li>
   <li>Owners see their business's messages; a traveller sees the ones about their own trip.</li>
 </ul>
 {% endblock %}

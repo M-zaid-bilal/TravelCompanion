@@ -176,6 +176,8 @@ class World:
     review_replies: dict = field(default_factory=seed_replies)  # {review_id: {"text", "date"}} from owners
     # ----- WhatsApp + email messages (notifier.py), newest first ----------
     outbox: list = field(default_factory=list)
+    # ----- In-app notifications for the owners (the bell), newest first ----
+    owner_inbox: dict = field(default_factory=lambda: {"restaurant": [], "hotel": []})
 
     def to_dict(self):
         return dataclasses.asdict(self)
@@ -260,6 +262,7 @@ class TripState:
     user_reviews = _shared("user_reviews")
     review_replies = _shared("review_replies")
     outbox = _shared("outbox")
+    owner_inbox = _shared("owner_inbox")
 
     # ----- read helpers -----------------------------------------------------
     @property
@@ -1274,10 +1277,31 @@ class TripState:
         return traveller
 
     def notify_traveller(self, text, tone):
-        self.traveller_updates.insert(0, {"id": new_id("n"), "text": text, "tone": tone, "read": False})
+        self.traveller_updates.insert(0, {"id": new_id("n"), "text": text, "tone": tone, "read": False,
+                                          "at": dt.datetime.now().strftime("%d %b, %H:%M")})
+
+    def notify_owner(self, kind, text, tone="info"):
+        """In-app notification for the restaurant / hotel owner (their bell)."""
+        inbox = self.owner_inbox.setdefault(kind, [])
+        inbox.insert(0, {"id": new_id("n"), "text": text, "tone": tone, "read": False,
+                         "at": dt.datetime.now().strftime("%d %b, %H:%M")})
+        del inbox[200:]
+
+    def notifications_for(self, role):
+        """The bell's list: the owner's inbox, or this traveller's updates."""
+        return self.owner_inbox.get(role, []) if role in ("restaurant", "hotel") else self.traveller_updates
+
+    def mark_notifications_read(self, role):
+        for n in self.notifications_for(role):
+            n["read"] = True
 
     def unread_updates(self):
-        return [n for n in self.traveller_updates if not n["read"]]
+        """Unread owner answers for the banner. The traveller's own "request sent" confirmations
+        (tone "info") are only in the bell, so the banner stays about what the owners decided."""
+        return [n for n in self.traveller_updates if not n["read"] and n["tone"] != "info"]
+
+    def owner_answers(self):
+        return [n for n in self.traveller_updates if n["tone"] != "info"]
 
     def mark_updates_read(self, update_id=None):
         for n in self.traveller_updates:
@@ -1327,8 +1351,22 @@ class TripState:
         else:
             start, end = hs.booking_dates(booking)
             what = f"Rm {booking['room']}, {start.strftime('%d %b')}–{end.strftime('%d %b')}"
-        return notifier.booking_event(self.outbox, event, kind, self.business_contact(kind),
-                                      self.customer_contact(booking), what, fee, booking.get("traveller", ""))
+        business, customer = self.business_contact(kind), self.customer_contact(booking)
+        # In the app (the bell): the owner hears about every booking / cancellation event; the
+        # traveller about the ones the owners' answers don't already cover (tell_traveller_* / decide_*).
+        if event in notifier.TO_BUSINESS:
+            tone = "bad" if event in ("cancel_requested", "cancelled") else "info"
+            self.notify_owner(kind, notifier.booking_text(event, "business", business, customer, what, fee)[1]
+                              .split("\n\n")[0], tone)
+        traveller = self.traveller_for(booking) if event in ("booked", "cancel_requested") else None
+        if traveller is not None:
+            traveller.notify_traveller({
+                "booked": f"Booking request sent to {business['name']}: {what}. You'll be told when they answer.",
+                "cancel_requested": f"Cancellation request sent to {business['name']}: {what}. "
+                                    "You'll be told when they answer."}[event], "info")
+        # And by WhatsApp + email, on every channel available
+        return notifier.booking_event(self.outbox, event, kind, business, customer, what, fee,
+                                      booking.get("traveller", ""))
 
 
 assert all(isinstance(getattr(TripState, n, None), property) for n in WORLD_FIELDS), "every World field needs _shared()"

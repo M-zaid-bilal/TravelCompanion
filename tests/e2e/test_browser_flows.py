@@ -155,7 +155,7 @@ def test_removing_a_booked_table_asks_the_restaurant(s):
     assert "Cancellation request sent to the restaurant" in s.phone_text()
 
     page = s.go("/restaurant")
-    page.locator('[data-booking-cancel][data-approve="1"]').click()
+    page.locator('#bookings [data-booking-cancel][data-approve="1"]').click()
     s.after_reload()
     assert "Table for 2 at Ali" not in s.go("/itinerary").locator("#phone").inner_text()
 

@@ -11,6 +11,7 @@
     <h1>Hi {{ restaurant.owner }},</h1>
     <p class="muted small">{{ restaurant.name }} · {{ restaurant.area }}, Karachi</p>
   </div>
+  {{ m.bell_button() }}
   <div class="quick-box" role="group" aria-label="Quick actions">
     <a href="{{ url_for('restaurant_menu.menu') }}">{{ m.icon("food", "inline") }} Menu Mgmt</a>
     <button type="button" data-promote-open="">{{ m.icon("sparkle", "inline") }} Promote</button>

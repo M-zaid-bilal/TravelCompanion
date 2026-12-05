@@ -102,6 +102,8 @@ def inject_globals():
         "restaurant": state.restaurant_profile,
         "booking_horizon": services.booking_horizon(),
         "family_owner": family_owner_name(),
+        "bell": bell_context(state),
+        "notifications": state.notifications_for(notification_role())[:30],
         "family_trips": state_store.family_trips(current_user()["id"]) if current_user() else [],
     }
 
@@ -202,20 +204,6 @@ def save_changes(response):
             if state is not None:
                 state_store.save_user_state(state)
         state_store.save_touched()
-    return response
-
-
-@app.after_request
-def attach_messages(response):
-    """WhatsApp / email messages made by this request (notifier.py) go back to the browser,
-    which offers them in the "Send updates" sheet."""
-    messages = g.pop("new_messages", None)
-    if messages and response.is_json:
-        data = response.get_json(silent=True)
-        if isinstance(data, dict):
-            data["messages"] = [{k: m.get(k) for k in ("id", "channel", "to", "subject", "link", "audience", "name")}
-                                for m in messages]
-            response.set_data(json.dumps(data))
     return response
 
 
@@ -1059,10 +1047,14 @@ def api_invite():
         return fail("That's you. Invite someone else.")
     invite = state_store.create_invite(state, contact, kind, data.get("role") == "edit")
     link = url_for("join_trip", token=invite["token"], _external=True)
-    notifier.invite(state.outbox, contact, kind, state.profile.get("name", "A traveller"), invite["role"], link,
-                    state.owner_key)
+    sent = notifier.invite(state.outbox, contact, kind, state.profile.get("name", "A traveller"), invite["role"],
+                           link, state.owner_key)
+    channel = "WhatsApp" if kind == "phone" else "email"
+    status = sent[0]["status"] if sent else "Not set up"
+    message = (f"Invite sent by {channel}" if status in ("Sending", "Sent") else
+               f"Invite added. {channel.capitalize()} isn't set up, so share this link yourself: {link}")
     return ok(invite=public_invite(invite), invites=[public_invite(i) for i in state.invites], link=link,
-              message=f"Invite ready to send via {'WhatsApp' if kind == 'phone' else 'email'}")
+              message=message)
 
 
 def public_invite(invite):
@@ -1160,16 +1152,60 @@ def guide_image(name):
 
 @app.route("/outbox")
 def outbox():
-    return render_template("outbox.html", view="outbox", messages=visible_messages())
+    return render_template("outbox.html", view="outbox", messages=visible_messages(),
+                           channels=notifier.channel_status())
 
 
-@app.post("/api/outbox/sent")
-def api_outbox_sent():
+@app.post("/api/outbox/retry")
+def api_outbox_retry():
+    """Send a Failed / Not set up message again (e.g. after adding the keys to .env)."""
     allowed = {m["id"] for m in visible_messages()}
     message_id = payload().get("id")
     if message_id not in allowed:
         return fail("Message not found", 404)
-    notifier.mark_sent(current_state().outbox, message_id)
+    entry = notifier.retry(current_state().outbox, message_id)
+    return ok(status=entry["status"], message=f"{entry['status']}: {entry['error']}" if entry["error"] else entry["status"])
+
+
+# ---------------------------------------------------------------------------
+# In-app notifications (the bell): owners see their business's, travellers their own
+# ---------------------------------------------------------------------------
+def notification_role():
+    user = current_user()
+    if owner_side():
+        return owner_side()
+    return user["role"] if user and user["role"] in ("restaurant", "hotel") else "traveller"
+
+
+def bell_context(state):
+    """The bell on every screen. Owners: bookings waiting for their answer (the number) plus
+    notifications (a dot when only those are new). Travellers: unread notifications (the number)."""
+    role = notification_role()
+    notifications = state.notifications_for(role)
+    unread = sum(1 for n in notifications if not n["read"])
+    alerts = []
+    if role == "restaurant":
+        alerts = [{"id": b["id"], "who": b["name"], "status": b["status"],
+                   "what": f"{b['party']} people · {services.nice_date(b['date'], '%a %d %b')}, "
+                           f"{restaurant_service.ampm(b['time'])}"}
+                  for b in state.current_bookings if b["status"] in ("Pending", state_store.CANCEL_REQUESTED)]
+    elif role == "hotel":
+        alerts = [{"id": b["id"], "who": b["guest"], "status": b["status"],
+                   "what": f"Rm {b['room']} · {hotel_service.booking_dates(b)[0].strftime('%a %d %b')}, "
+                           f"{b['nights']} night{'s' if b['nights'] != 1 else ''}"}
+                  for b in state.hotel_bookings if b["status"] in ("Pending", state_store.CANCEL_REQUESTED)]
+    count = len(alerts) if role != "traveller" else unread
+    return {"role": role, "unread": unread, "alerts": alerts, "count": count,
+            "dot": role != "traveller" and not count and unread > 0,
+            "dashboard": {"restaurant": "restaurant_dashboard.dashboard", "hotel": "hotel_dashboard.dashboard"}.get(role)}
+
+
+@app.post("/api/notifications/read")
+def api_notifications_read():
+    role = payload().get("role") or notification_role()
+    if role in ("restaurant", "hotel") and owner_role_required(role) is not None:
+        return fail("Sign in as the owner to do this.", 403)
+    current_state().mark_notifications_read(role)
     return ok()
 
 

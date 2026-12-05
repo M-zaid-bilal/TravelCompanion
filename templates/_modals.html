@@ -131,14 +131,41 @@
   {% endif %}
 </section>
 
-{# ---------------- Send updates: WhatsApp / email for a booking, cancellation or invite ----------------
-   Filled by static/js/app.js from the "messages" in an API answer. The buttons open WhatsApp
-   (wa.me click-to-chat) or the email app with the message ready, like Share itinerary. #}
-<section class="sheet" id="modal-messages" role="dialog" aria-modal="true" aria-labelledby="ttlMessages" hidden>
-  <header class="sheet-head"><h2 id="ttlMessages">Send updates</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
-  <p class="muted small">Tell the customer and the {{ 'hotel' if owner_view == 'hotel' else 'restaurant / hotel' }} on WhatsApp or by email. Each button opens the app with the message ready to send.</p>
-  <ul class="msg-list" id="messageList"></ul>
-  <a class="linkish small" href="{{ url_for('outbox') }}">All messages</a>
+{# ---------------- Notifications (the bell in the status bar) ----------------
+   Bookings and cancellations for this role: the owner's inbox or the traveller's updates.
+   The same news also goes out by WhatsApp and email automatically (notifier.py, /outbox). #}
+<section class="sheet" id="modal-notifications" role="dialog" aria-modal="true" aria-labelledby="ttlNotif" hidden>
+  <header class="sheet-head"><h2 id="ttlNotif">{{ 'Notifications' if bell.role == 'traveller' else 'Booking alerts' }}</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  {% if bell.role != 'traveller' %}
+  <h3 class="sub">Waiting for your answer</h3>
+  {% if bell.alerts %}
+  <ul class="alert-list">
+    {% for a in bell.alerts %}
+    <li class="{{ a.status|lower|replace(' ', '-') }}">
+      <span class="grow"><b>{{ a.who }}</b> · {{ a.what }}<br><small class="muted">{{ 'Asks to cancel' if a.status == 'Cancel requested' else 'New booking' }}</small></span>
+      {% if owner_view == 'restaurant' and bell.role == 'restaurant' %}
+      <span class="alert-actions">
+        {% if a.status == 'Cancel requested' %}
+        <button type="button" class="btn tiny primary" data-booking-cancel="{{ a.id }}" data-approve="1" aria-label="Approve cancellation for {{ a.who }}">Approve</button>
+        <button type="button" class="btn tiny ghost" data-booking-cancel="{{ a.id }}" data-approve="0" aria-label="Keep {{ a.who }}'s booking">Keep</button>
+        {% else %}
+        <button type="button" class="icon-btn mini ok" data-booking-status="Confirmed" data-id="{{ a.id }}" aria-label="Confirm {{ a.who }}">{{ m.icon("check") }}</button>
+        <button type="button" class="icon-btn mini danger" data-booking-status="Declined" data-id="{{ a.id }}" aria-label="Decline {{ a.who }}">{{ m.icon("close") }}</button>
+        {% endif %}
+      </span>
+      {% else %}
+      <a class="btn tiny ghost" href="{{ url_for(bell.dashboard) }}">Answer</a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted small">Nothing waiting. New bookings and cancellation requests show up here.</p>
+  {% endif %}
+  <h3 class="sub">Notifications</h3>
+  {% endif %}
+  {{ m.notif_list(notifications) }}
+  <p class="muted small">These are also sent to you by WhatsApp and email when those are set up. <a href="{{ url_for('outbox') }}">Message log</a></p>
 </section>
 
 {# ---------------- Un-ticking a destination card that has plans / bookings in it ----------------

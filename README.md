@@ -219,7 +219,7 @@ Use **Preview as traveller** on either owner side to jump straight to the matchi
 
 ### WhatsApp and email messages (`notifier.py`)
 
-Every booking and cancellation also goes out by **WhatsApp and email**, to the **customer** and to the **restaurant / hotel**. Messages are sent the same way as **Share itinerary**: through the person's own WhatsApp and email apps, so no API keys are needed.
+Every booking and cancellation is sent **automatically**, with nobody asked, to the **customer** and to the **restaurant / hotel**, on every channel available: the in-app 🔔 **bell**, **WhatsApp** and **email**.
 
 | Event                                     | Customer | Restaurant / hotel |
 | ----------------------------------------- | :------: | :----------------: |
@@ -228,15 +228,19 @@ Every booking and cancellation also goes out by **WhatsApp and email**, to the *
 | Cancellation requested                    |    ✓     |         ✓          |
 | Cancellation approved (with any fee) or refused |    ✓     |         ✓          |
 
-- After the action, a **Send updates** sheet lists each message with a **WhatsApp** button (`https://wa.me/<number>?text=…`, click-to-chat) and an **Email** button (`mailto:` with the subject and body filled in).
+- **In the app:** the same 🔔 bell in the header of every screen, for every role. Owners: the number counts bookings and cancellation requests waiting for their answer, and a red dot means only new notifications; the popup lists what's waiting (restaurant owners can confirm, decline, approve or keep right there; elsewhere an **Answer** link opens the dashboard), then the notifications. Travellers: the number is unread notifications (their requests and the owners' answers); the owners' answers also appear in the banner. Opening the popup marks notifications read.
+- **Sent from the server** in a background worker, so a booking never waits for a mail server or fails because a message did. Set the keys in `.env` (see `.env.example`):
+  - **Email:** SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`). Gmail works with an App Password.
+  - **WhatsApp:** Twilio (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`; the free sandbox is enough for testing) or the WhatsApp Cloud API (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, and `WHATSAPP_TEMPLATE` for an approved one-variable template).
+  - A channel without keys logs its messages as *Not set up*. The tests set `OTC_SEND_MESSAGES=0`, so they never message anyone.
 - WhatsApp goes to the mobile number on the booking or in the owner's profile (`whatsapp` in `mock_data.py`); email goes to the traveller's account email and the owner's `email`. A guest who isn't signed in has no email on file, so they only get WhatsApp when the booking has a mobile number.
-- **Messages** in the prototype bar (`/outbox`) lists them all: owners see their business's messages, and a traveller sees the ones about their own trip. Tapping a button marks the message *Sent*.
+- **Messages** in the prototype bar (`/outbox`) is the message log: each message is *Sending*, *Sent*, *Failed* (with the error) or *Not set up*, with **Retry** for the last two. Owners see their business's messages, and a traveller sees the ones about their own trip.
 
 ### Family members editing the trip
 
 **Invite** (utility panel) takes an email or Pakistani mobile number and a permission:
 
-- **Can edit**: the invite link (`/join/<token>`) goes out by WhatsApp or email. The family member signs in or creates an account **with that email or mobile number**, opens the link, and edits the same trip: plans, bookings, notes, removals. The owner sees every change. A banner shows *Editing Ayesha Khan's trip as family*, with **Back to my trip**. They can return later from **Invite → Family trips you can edit**.
+- **Can edit**: the invite link (`/join/<token>`) is sent automatically by WhatsApp or email. The family member signs in or creates an account **with that email or mobile number**, opens the link, and edits the same trip: plans, bookings, notes, removals. The owner sees every change. A banner shows *Editing Ayesha Khan's trip as family*, with **Back to my trip**. They can return later from **Invite → Family trips you can edit**.
 - **Can view**: the link opens the read-only shared itinerary.
 - Only the owner can invite or remove members. Removing someone (or the invite) ends their access on their next request. Profile and password changes always apply to the member's own account.
 
@@ -350,7 +354,7 @@ TravelCompanion/
 ├── hotel_service.py       Daily rates, occupancy, room availability (incl. rooms held by a cancellation request)
 ├── recommender.py         Hybrid recommender for the Trending Destinations cards (numpy)
 ├── guide.py               In-app User Guide (/guide): renders USER_GUIDE.md, only the sections for the user's role
-├── notifier.py            WhatsApp (wa.me) + email (mailto:) messages for bookings, cancellations, invites
+├── notifier.py            Automatic WhatsApp (Twilio / Cloud API) + email (SMTP) for bookings, cancellations, invites
 ├── budget.py              Trip budget: whole-trip estimate (travel + stays + food) and how each option fits
 ├── mock_data.py           Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
 ├── views/
@@ -366,7 +370,7 @@ TravelCompanion/
 │   ├── _modals.html              Profile, Password, Share, Calendar [12], Invite, Remove destination, City picker, Map, Reviews
 │   ├── _reviews.html             Reviews block (traveller sheet + owner Guest Reviews card)
 │   ├── mega.html · minimal.html · results.html · itinerary.html · shared.html · flows.html
-│   ├── outbox.html · join.html   Messages (WhatsApp / email) and a bad invite link
+│   ├── outbox.html · join.html   Message log (WhatsApp / email) and a bad invite link
 │   ├── guide.html                In-app User Guide
 │   ├── _itinerary_body.html      Blocks, leg pills and calendar grid (shared with the read-only view)
 │   ├── restaurant/               dashboard.html, menu.html, _owner_modals.html, _owner_macros.html
