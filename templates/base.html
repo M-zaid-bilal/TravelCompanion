@@ -27,6 +27,7 @@
       <span class="role-label">Hotel owner</span>
       <a href="{{ owner_url('hotel', 'hotel_dashboard.dashboard') }}" class="{{ 'on' if view == 'hotel_dashboard' }}">Hotel Dashboard</a>
       <a href="{{ url_for('outbox') }}" class="{{ 'on' if view == 'outbox' }}">Messages</a>
+      <a href="{{ url_for('user_guide') }}" class="{{ 'on' if view == 'guide' }}">User guide</a>
       <span class="role-label">Docs</span>
       <a href="{{ url_for('flows') }}" class="{{ 'on' if view == 'flows' }}">Flow diagrams</a>
     </nav>
@@ -93,6 +94,7 @@
         <a href="{{ url_for('hotel_dashboard.dashboard', tab='dashboard') }}" class="{{ 'on' if tab == 'dashboard' }}">{{ m.icon("home") }}<span>Dashboard</span></a>
         <a href="{{ url_for('hotel_dashboard.dashboard', tab='rooms') }}" class="{{ 'on' if tab == 'rooms' }}">{{ m.icon("bed") }}<span>Rooms</span></a>
         <a href="{{ url_for('hotel_dashboard.dashboard', tab='calendar') }}" class="{{ 'on' if tab == 'calendar' }}">{{ m.icon("calendar") }}<span>Calendar</span></a>
+        <a href="{{ url_for('user_guide', role=owner_view) }}" class="{{ 'on' if view == 'guide' }}">{{ m.icon("note") }}<span>Help</span></a>
         <a href="{{ traveller_url(state.last_home) }}">{{ m.icon("user") }}<span>Traveller</span></a>
       </nav>
       {% elif owner_view == "restaurant" %}
@@ -102,6 +104,7 @@
         <a href="{{ url_for('restaurant_menu.menu') }}" class="{{ 'on' if view == 'restaurant_menu' }}">{{ m.icon("food") }}<span>Menu</span></a>
         <a href="{{ url_for('restaurant_dashboard.dashboard') }}#bookings">{{ m.icon("calendar") }}<span>Bookings</span>
           {% if pending_count %}<b class="badge" id="bookingBadge" aria-label="{{ pending_count }} pending bookings">{{ pending_count }}</b>{% endif %}</a>
+        <a href="{{ url_for('user_guide', role=owner_view) }}" class="{{ 'on' if view == 'guide' }}">{{ m.icon("note") }}<span>Help</span></a>
         <a href="{{ traveller_url(state.last_home) }}">{{ m.icon("user") }}<span>Traveller</span></a>
       </nav>
       {% else %}
@@ -110,6 +113,7 @@
         <a href="{{ url_for('results') }}" class="{{ 'on' if view == 'results' }}">{{ m.icon("search") }}<span>Search</span></a>
         <a href="{{ url_for('itinerary') }}" class="{{ 'on' if view == 'itinerary' }}">{{ m.icon("list") }}<span>Itinerary</span>
           <b class="badge" id="itinBadge" aria-label="{{ itinerary_count }} plans">{{ itinerary_count }}</b></a>
+        <a href="{{ url_for('user_guide') }}" class="{{ 'on' if view == 'guide' }}">{{ m.icon("note") }}<span>Help</span></a>
       </nav>
       {% endif %}
       <div class="gesture-bar" aria-hidden="true"></div>

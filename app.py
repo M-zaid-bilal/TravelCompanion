@@ -22,7 +22,8 @@ import re
 import threading
 from urllib.parse import urlencode
 
-from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, session, url_for
+from flask import (Flask, Response, abort, g, jsonify, redirect, render_template, request, send_from_directory,
+                   session, url_for)
 
 import budget
 import db
@@ -41,6 +42,7 @@ from views.restaurant_menu import bp as restaurant_menu_bp
 from views.hotel_dashboard import bp as hotel_dashboard_bp
 import hotel_service
 import notifier
+import guide
 import recommender
 
 try:                          # .env holds OTC_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ...
@@ -1127,6 +1129,33 @@ def visible_messages():
         return [m for m in state.outbox if m.get("kind") == user["role"]]
     keys = {state.owner_key, own_state().owner_key}
     return [m for m in state.outbox if m.get("traveller") in keys]
+
+
+# ---------------------------------------------------------------------------
+# In-app User Guide (USER_GUIDE.md): each role sees only its own sections
+# ---------------------------------------------------------------------------
+def guide_role():
+    """The signed-in owner's role, else traveller. In demo mode ?role= previews another role."""
+    user = current_user()
+    role = user["role"] if user and user["role"] in guide.ROLES else "traveller"
+    asked = request.args.get("role")
+    if app.config["DEMO_MODE"] and asked in guide.ROLES:
+        role = asked
+    return role
+
+
+@app.route("/guide")
+def user_guide():
+    role = guide_role()
+    image_url = lambda name: url_for("guide_image", name=name)
+    return render_template("guide.html", view="guide", role=role, role_titles=guide.ROLE_TITLES,
+                           sections=guide.for_role(role, image_url),
+                           owner_view=role if role != "traveller" else "")
+
+
+@app.route("/guide/img/<name>")
+def guide_image(name):
+    return send_from_directory(guide.SCREENSHOTS, name, max_age=3600)
 
 
 @app.route("/outbox")

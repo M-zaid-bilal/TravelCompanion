@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}User guide · {{ role_titles[role] }}{% endblock %}
+
+{% block screen %}
+<header class="app-head">
+  <div class="grow"><small class="eyebrow">Help · {{ role_titles[role] }}</small><h1>User guide</h1></div>
+</header>
+
+{% if demo_mode %}
+{# Prototype only: preview another role's guide. Real users only ever see their own. #}
+<nav class="guide-roles" aria-label="Guide for">
+  {% for r, title in role_titles.items() %}
+  <a href="{{ url_for('user_guide', role=r) }}" class="chip{{ ' on' if r == role }}"{% if r == role %} aria-current="page"{% endif %}>{{ title }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+<nav class="guide-toc" aria-label="On this page">
+  <ol>
+    {% for s in sections %}<li><a href="#{{ s.id }}">{{ s.title }}</a></li>{% endfor %}
+  </ol>
+</nav>
+
+<article class="guide">
+  {% for s in sections %}
+  <section class="guide-section" aria-labelledby="{{ s.id }}">
+    <h2 id="{{ s.id }}">{{ s.title }}</h2>
+    {{ s.html|safe }}
+    <a class="guide-top" href="#screen">Back to top ↑</a>
+  </section>
+  {% endfor %}
+</article>
+{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>The guide is <b>USER_GUIDE.md</b>, rendered in the app. Each role sees only its own sections:
+    travellers get planning, booking, cancelling, family and accessibility; owners get their dashboard and the WhatsApp / email chapter.</li>
+  <li><b>Help</b> is in every bottom bar (traveller, restaurant and hotel).</li>
+  {% if demo_mode %}<li>Prototype only: the chips at the top preview another role's guide.</li>{% endif %}
+</ul>
+{% endblock %}

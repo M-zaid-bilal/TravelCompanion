@@ -180,6 +180,13 @@ code { background: #eef2f0; padding: 0 .3em; border-radius: 4px; }
 .mega-main { flex: 1; min-width: 0; }
 .mega-layout .trip-form { margin-right: .5em; padding: .7em .6em; }
 .mega-layout .field-row { grid-template-columns: 3.6em 1fr; }
+/* Mega is narrower (utility column), so its two dates are tightened to stay on one row like Minimalist */
+.mega-layout .date-pair { flex-wrap: nowrap; gap: .15em; }
+.mega-layout .date-field { min-width: 0; padding: .3em .2em; }
+.mega-layout .date-field input { font-size: .78em; }
+.mega-layout .date-field input::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: .9em; }
+body.a11y .mega-layout .date-pair { flex-wrap: wrap; }
+body.a11y .mega-layout .date-field input { font-size: 1em; }
 .mega-layout .dest-grid { padding-right: .5em; gap: .4em; }
 .mega-layout .search-cta { margin-right: .5em; }
 .utility-col { width: 74px; flex: none; border-left: 1.5px solid var(--line); background: #fff; display: flex; flex-direction: column; gap: .2em; padding: .6em .25em; position: sticky; top: 0; align-self: flex-start; min-height: 100%; }
@@ -391,8 +398,8 @@ body.is-offline [data-needs-network] { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 
 /* Narrow layouts (Mega utility column, open sidebar, large font): stack the two dates */
-.mega-layout .date-field, .min-layout.sidebar-open .date-field, body.a11y .date-field { flex-basis: 100%; }
-.mega-layout .dash, .min-layout.sidebar-open .dash, body.a11y .dash { display: none; }
+.min-layout.sidebar-open .date-field, body.a11y .date-field { flex-basis: 100%; }
+.min-layout.sidebar-open .dash, body.a11y .dash { display: none; }
 
 /* ==========================================================================
    Restaurant Owner (Vendor) + Hotel Owner screens
@@ -813,3 +820,29 @@ button.plan-end:hover, button.plan-end:focus-visible { color: var(--brand, #0b6e
 .msg-list li p { margin: .3em 0 0; font-size: .85em; white-space: pre-line; }
 .msg-list li.sent { opacity: .6; }
 .pad { padding: 0 1em; }
+
+/* ----- In-app User Guide (/guide, guide.py) ----- */
+.guide-roles { display: flex; gap: .35em; flex-wrap: wrap; padding: 0 1em .4em; }
+.guide-toc { margin: 0 1em .8em; padding: .6em .9em; background: #f3f7f5; border-radius: 12px; }
+.guide-toc ol { margin: 0; padding-left: 1.3em; line-height: 1.8; }
+.guide-toc a { color: var(--brand, #0b6e4f); text-decoration: none; font-weight: 600; }
+.guide { padding: 0 1em 1.5em; font-size: .95em; line-height: 1.6; color: #1d2a25; }
+.guide-section { padding-top: .4em; border-top: 1px solid #e1e7e4; margin-top: .8em; scroll-margin-top: .5em; }
+.guide-section:first-child { border-top: 0; margin-top: 0; }
+.guide h2 { font-size: 1.25em; margin: .4em 0 .3em; scroll-margin-top: .5em; }
+.guide h3 { font-size: 1.05em; margin: 1em 0 .3em; }
+.guide p, .guide li { overflow-wrap: anywhere; }
+.guide ul, .guide ol { padding-left: 1.3em; }
+.guide li { margin: .2em 0; }
+.guide img { max-width: 62%; max-height: 360px; width: auto; height: auto; display: block; margin: .6em auto; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.guide blockquote { margin: .8em 0; padding: .5em .8em; background: #fff7e0; border-left: 4px solid #e0a800; border-radius: 8px; }
+.guide blockquote p { margin: 0; }
+.guide code { background: #eef2f0; padding: 0 .3em; border-radius: 4px; font-size: .9em; }
+.guide .table-wrap { overflow-x: auto; margin: .6em 0; border: 1px solid #e1e7e4; border-radius: 10px; }
+.guide table { border-collapse: collapse; width: 100%; font-size: .9em; }
+.guide th, .guide td { padding: .45em .6em; border-bottom: 1px solid #e9eeeb; text-align: left; vertical-align: top; }
+.guide th { background: #f3f7f5; }
+.guide tr:last-child td { border-bottom: 0; }
+.guide td img { margin: .3em 0; }
+.guide-top { display: inline-block; margin-top: .5em; font-size: .85em; color: var(--muted, #5b6b64); }
+body.a11y .guide { font-size: 1.1em; line-height: 1.75; }
