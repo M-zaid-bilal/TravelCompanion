@@ -10,3 +10,7 @@ venv/
 # Local database (accounts, saved trips, shared restaurant + hotel)
 instance/
 *.db
+*.Zone.Identifier
+*Zone.Identifier
+
+
