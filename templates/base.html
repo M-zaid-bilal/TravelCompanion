@@ -26,6 +26,7 @@
       <a href="{{ owner_url('restaurant', 'restaurant_menu.menu') }}" class="{{ 'on' if view == 'restaurant_menu' }}">Menu Mgmt</a>
       <span class="role-label">Hotel owner</span>
       <a href="{{ owner_url('hotel', 'hotel_dashboard.dashboard') }}" class="{{ 'on' if view == 'hotel_dashboard' }}">Hotel Dashboard</a>
+      <a href="{{ url_for('outbox') }}" class="{{ 'on' if view == 'outbox' }}">Messages</a>
       <span class="role-label">Docs</span>
       <a href="{{ url_for('flows') }}" class="{{ 'on' if view == 'flows' }}">Flow diagrams</a>
     </nav>
@@ -58,6 +59,11 @@
 
       {% if state.offline_mode %}
       <div class="offline-banner" role="status">{{ m.icon("cloud-off") }} You're offline · showing plans saved on this phone</div>
+      {% endif %}
+
+      {% if family_owner and not owner_view %}
+      <div class="family-banner" role="status">{{ m.icon("invite", "inline") }} Editing <b>{{ family_owner }}</b>'s trip as family
+        <button type="button" class="linkish" data-trip-switch="mine">Back to my trip</button></div>
       {% endif %}
 
       {# Answers from hotel / restaurant owners to this traveller's bookings #}

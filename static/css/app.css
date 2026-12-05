@@ -802,3 +802,14 @@ button.plan-end:hover, button.plan-end:focus-visible { color: var(--brand, #0b6e
 .budget-card ul { list-style: none; margin: .4em 0 0; padding: 0; font-size: .82em; }
 .budget-card li { display: flex; justify-content: space-between; gap: .6em; padding: .2em 0; border-top: 1px solid var(--line); }
 .budget-card li small { color: var(--muted); }
+
+/* ----- Family editing banner + WhatsApp / email messages (notifier.py) ----- */
+.family-banner { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; padding: .45em .9em; background: #e6f4ee; color: #0b6e4f; font-size: .85em; }
+.family-banner .linkish { margin-left: auto; }
+.msg-list { list-style: none; margin: .5em 0; padding: 0 .2em; display: grid; gap: .55em; }
+.msg-list li { display: flex; align-items: flex-start; gap: .6em; padding: .6em .7em; border: 1px solid #e1e7e4; border-radius: 12px; }
+.msg-list li .grow { flex: 1; min-width: 0; }
+.msg-list li small { display: block; overflow-wrap: anywhere; }
+.msg-list li p { margin: .3em 0 0; font-size: .85em; white-space: pre-line; }
+.msg-list li.sent { opacity: .6; }
+.pad { padding: 0 1em; }

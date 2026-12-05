@@ -16,10 +16,10 @@ Run:
 """
 
 import datetime as dt
+import json
 import os
 import re
 import threading
-import uuid
 from urllib.parse import urlencode
 
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, session, url_for
@@ -31,7 +31,8 @@ import reviews
 import services
 import state as state_store
 import stay_service
-from helpers import current_state, current_user, fail, needs_account, needs_network, ok, owner_role_required, payload
+from helpers import (current_state, current_user, fail, family_trip_state, needs_account, needs_network, ok,
+                     own_state, owner_role_required, payload)
 from mock_data import CITIES, TRENDING, all_dining, all_sights, all_stays
 from state import MAX_DESTINATIONS, create_share_token, reset_state, state_for_token
 from views.auth import bp as auth_bp, google_configured
@@ -39,6 +40,7 @@ from views.restaurant_dashboard import bp as restaurant_dashboard_bp
 from views.restaurant_menu import bp as restaurant_menu_bp
 from views.hotel_dashboard import bp as hotel_dashboard_bp
 import hotel_service
+import notifier
 import recommender
 
 try:                          # .env holds OTC_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ...
@@ -97,7 +99,16 @@ def inject_globals():
         "traveller_updates": state.unread_updates(),
         "restaurant": state.restaurant_profile,
         "booking_horizon": services.booking_horizon(),
+        "family_owner": family_owner_name(),
+        "family_trips": state_store.family_trips(current_user()["id"]) if current_user() else [],
     }
+
+
+def family_owner_name():
+    """Name of the trip owner while this account edits a family member's trip, else ''."""
+    user = current_user()
+    family = family_trip_state(user) if user else None
+    return family.profile.get("name", "") if family is not None else ""
 
 
 def traveller_url(endpoint, **values):
@@ -184,11 +195,25 @@ def save_changes(response):
     and any other traveller's trip an owner's answer reached."""
     if request.method == "POST" and not app.config.get("TESTING_NO_SAVE"):
         state_store.save_world()
-        if session.get("uid"):
-            state = state_store.state_for_user(session["uid"])
+        for uid in {session.get("uid"), session.get("trip_of")} - {None}:   # own trip + family trip being edited
+            state = state_store.state_for_user(uid)
             if state is not None:
                 state_store.save_user_state(state)
         state_store.save_touched()
+    return response
+
+
+@app.after_request
+def attach_messages(response):
+    """WhatsApp / email messages made by this request (notifier.py) go back to the browser,
+    which offers them in the "Send updates" sheet."""
+    messages = g.pop("new_messages", None)
+    if messages and response.is_json:
+        data = response.get_json(silent=True)
+        if isinstance(data, dict):
+            data["messages"] = [{k: m.get(k) for k in ("id", "channel", "to", "subject", "link", "audience", "name")}
+                                for m in messages]
+            response.set_data(json.dumps(data))
     return response
 
 
@@ -964,7 +989,7 @@ def api_reset():
 @app.post("/api/profile")
 @needs_account
 def api_profile():
-    state = current_state()
+    state = own_state()
     data = payload()
     name = " ".join((data.get("name") or "").split())
     phone = (data.get("phone") or "").strip()
@@ -985,7 +1010,7 @@ def api_profile():
 @needs_network
 def api_password():
     """Change (or, for a Google-only account, set) the password. Checked against the stored hash."""
-    state = current_state()
+    state = own_state()
     user = current_user()
     if user is None:
         return fail("Please sign in first.", 401, needs_signin=True)
@@ -1016,6 +1041,10 @@ def api_share():
 @needs_account
 @needs_network
 def api_invite():
+    """Invite a family member by email or mobile. "Can edit" lets their account edit this trip;
+    the invite link goes out by WhatsApp or email (notifier.py)."""
+    if session.get("trip_of"):
+        return fail("Only the trip owner can invite people.", 403)
     state = current_state()
     data = payload()
     contact = (data.get("contact") or "").strip()
@@ -1024,17 +1053,95 @@ def api_invite():
         return fail("Enter a valid email or Pakistani mobile number (03XX-XXXXXXX).")
     if any(i["contact"].lower() == contact.lower() for i in state.invites):
         return fail("This person is already invited.")
-    invite = {"id": uuid.uuid4().hex[:6], "contact": contact, "via": kind,
-              "role": "Can edit" if data.get("role") == "edit" else "Can view", "status": "Pending"}
-    state.invites.append(invite)
-    return ok(invite=invite, invites=state.invites, message=f"Invite sent via {kind}")
+    if contact.lower() in ((state.profile.get("email") or "").lower(), state.profile.get("phone") or "-"):
+        return fail("That's you. Invite someone else.")
+    invite = state_store.create_invite(state, contact, kind, data.get("role") == "edit")
+    link = url_for("join_trip", token=invite["token"], _external=True)
+    notifier.invite(state.outbox, contact, kind, state.profile.get("name", "A traveller"), invite["role"], link,
+                    state.owner_key)
+    return ok(invite=public_invite(invite), invites=[public_invite(i) for i in state.invites], link=link,
+              message=f"Invite ready to send via {'WhatsApp' if kind == 'phone' else 'email'}")
+
+
+def public_invite(invite):
+    return {k: invite.get(k) for k in ("id", "contact", "via", "role", "status", "member_name")}
 
 
 @app.post("/api/invite/remove")
 def api_invite_remove():
+    if session.get("trip_of"):
+        return fail("Only the trip owner can remove people.", 403)
     state = current_state()
     state.invites = [i for i in state.invites if i["id"] != payload().get("id")]
-    return ok(invites=state.invites)
+    return ok(invites=[public_invite(i) for i in state.invites])
+
+
+@app.get("/join/<token>")
+def join_trip(token):
+    """A family member opens their invite link. "Can edit" switches them to the shared trip."""
+    owner_state, invite = state_store.trip_for_invite(token)
+    if owner_state is None:
+        return render_template("join.html", view="join", problem="This invite link is not valid any more. "
+                               "Ask the trip owner to invite you again."), 404
+    user = current_user()
+    if not user:
+        return redirect(url_for("auth.login", next=request.path))
+    if f"u:{user['id']}" == owner_state.owner_key:
+        session.pop("trip_of", None)
+        return redirect(url_for("itinerary"))
+    if user["role"] != "traveller" or not state_store.invite_matches(invite, user):
+        return render_template("join.html", view="join", problem=f"This invite was sent to {invite['contact']}. "
+                               "Sign in with the account that uses that email or mobile number."), 403
+    with WRITE_LOCK:
+        state_store.accept_invite(owner_state, invite, user)
+        state_store.save_user_state(owner_state)
+        if invite["role"] == "Can edit":
+            session["trip_of"] = int(owner_state.owner_key[2:])
+            return redirect(url_for("itinerary"))
+        token = create_share_token(owner_state)
+    return redirect(url_for("shared", token=token))
+
+
+@app.post("/api/trip/switch")
+@needs_account
+def api_trip_switch():
+    """Switch between your own trip and a family member's trip you can edit."""
+    user = current_user()
+    owner_id = payload().get("owner")
+    if owner_id in (None, "", "mine") or owner_id == user["id"]:
+        session.pop("trip_of", None)
+        return ok(message="Back to your own trip")
+    if not any(oid == owner_id for oid, _ in state_store.family_trips(user["id"])):
+        return fail("You can't edit that trip.", 403)
+    session["trip_of"] = owner_id
+    return ok(message=f"Editing {state_store.state_for_user(owner_id).profile['name']}'s trip")
+
+
+# ---------------------------------------------------------------------------
+# Messages outbox: WhatsApp / email about bookings, cancellations and invites
+# ---------------------------------------------------------------------------
+def visible_messages():
+    """Owners see their business's messages; a traveller sees the ones about their own trip."""
+    user, state = current_user(), current_state()
+    if user and user["role"] in ("restaurant", "hotel"):
+        return [m for m in state.outbox if m.get("kind") == user["role"]]
+    keys = {state.owner_key, own_state().owner_key}
+    return [m for m in state.outbox if m.get("traveller") in keys]
+
+
+@app.route("/outbox")
+def outbox():
+    return render_template("outbox.html", view="outbox", messages=visible_messages())
+
+
+@app.post("/api/outbox/sent")
+def api_outbox_sent():
+    allowed = {m["id"] for m in visible_messages()}
+    message_id = payload().get("id")
+    if message_id not in allowed:
+        return fail("Message not found", 404)
+    notifier.mark_sent(current_state().outbox, message_id)
+    return ok()
 
 
 @app.post("/api/calendar/sync")

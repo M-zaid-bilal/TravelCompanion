@@ -7,7 +7,7 @@
   <div class="grow"><small class="eyebrow">Shared with you · read-only</small>
     <h1>{{ shared.profile.name.split()[0] }}'s Travel Itinerary</h1></div>
 </header>
-<p class="edit-banner">{{ m.icon("eye", "inline") }} You're viewing a shared link. Only the trip owner can edit it.</p>
+<p class="edit-banner">{{ m.icon("eye", "inline") }} You're viewing a shared link. Only the trip owner and family members they invited to edit can change it.</p>
 {% with st=shared, readonly=True %}{% include "_itinerary_body.html" %}{% endwith %}
 {% endblock %}
 
@@ -17,5 +17,5 @@
 {% endblock %}
 
 {% block notes %}
-<ul class="notes"><li>This is what an invited family member sees: blocks and the date grid work, editing is off.</li></ul>
+<ul class="notes"><li>This is what a "Can view" family member sees: blocks and the date grid work, editing is off. "Can edit" members open their invite link and edit the trip from their own account.</li></ul>
 {% endblock %}

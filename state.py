@@ -27,6 +27,7 @@ import uuid
 from dataclasses import dataclass, field
 
 import db
+import notifier
 
 import restaurant_service as rs
 import hotel_service as hs
@@ -173,6 +174,8 @@ class World:
     # ----- Reviews (stays + restaurants, see reviews.py) -------------------
     user_reviews: dict = field(default_factory=dict)       # {listing_id: [review, ...]}, each with its "author"
     review_replies: dict = field(default_factory=seed_replies)  # {review_id: {"text", "date"}} from owners
+    # ----- WhatsApp + email messages (notifier.py), newest first ----------
+    outbox: list = field(default_factory=list)
 
     def to_dict(self):
         return dataclasses.asdict(self)
@@ -256,6 +259,7 @@ class TripState:
     hotel_rate_date = _shared("hotel_rate_date")
     user_reviews = _shared("user_reviews")
     review_replies = _shared("review_replies")
+    outbox = _shared("outbox")
 
     # ----- read helpers -----------------------------------------------------
     @property
@@ -761,6 +765,7 @@ class TripState:
     def request_owner_cancellation(self, kind, booking):
         booking["cancel_prev"] = booking["status"]
         booking["status"] = CANCEL_REQUESTED
+        self.message_about(kind, booking, "cancel_requested")
         if kind == "restaurant":
             self.booking_notification_id = booking["id"]     # raise the owner's live alert again
             self.booking_notification_visible = True
@@ -950,6 +955,7 @@ class TripState:
         for b in self.current_bookings:
             if b["status"] == "Pending":
                 b["status"] = "Confirmed"
+                self.message_about("restaurant", b, "confirmed")
                 self.tell_traveller_about_table(b)
                 changed += 1
         return changed
@@ -959,6 +965,8 @@ class TripState:
         if booking:
             previous = booking["status"]
             booking["status"] = status
+            if status != previous and status in ("Confirmed", "Declined"):
+                self.message_about("restaurant", booking, status.lower())
             if status == "Pending" and previous != "Pending":
                 self.tell_traveller_table_reopened(booking)
             else:
@@ -985,6 +993,7 @@ class TripState:
             booking["traveller"] = self.owner_key       # the owner's answer is delivered to this traveller
         self.current_bookings.append(booking)
         self.current_bookings.sort(key=lambda b: (b["date"], b["time"]))
+        self.message_about("restaurant", booking, "booked")
         self.booking_notification_id = booking["id"]
         self.booking_notification_visible = True
         if from_traveller:
@@ -1023,6 +1032,7 @@ class TripState:
         when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
         name = self.restaurant_profile["name"]
         traveller = self.traveller_for(booking)
+        self.message_about("restaurant", booking, "cancelled" if approve else "cancel_refused")
         if approve:
             booking["status"] = "Cancelled"
             if traveller and traveller._drop_cancelled_item(booking_id) is not None:
@@ -1132,6 +1142,7 @@ class TripState:
         if not booking or booking["status"] != "Pending":
             return booking
         booking["status"] = "Confirmed" if accept else "Declined"
+        self.message_about("hotel", booking, "confirmed" if accept else "declined")
         room = self.find_room(booking["room"])
         if room and hs.covers_today(booking):
             if accept:
@@ -1159,6 +1170,7 @@ class TripState:
         if approve:
             booking["status"] = "Cancelled"
             booking["cancel_fee"] = int(fee or 0)
+            self.message_about("hotel", booking, "cancelled", fee=booking["cancel_fee"])
             room = self.find_room(booking["room"])
             if room and hs.covers_today(booking) and room["status"] in ("held", "booked_online"):
                 room["status"] = "available"
@@ -1180,6 +1192,7 @@ class TripState:
                                       "It has been removed from your itinerary.", "good")
         else:
             booking["status"] = prev
+            self.message_about("hotel", booking, "cancel_refused")
             text = "Confirmed by hotel" if prev == "Confirmed" else "Awaiting hotel"
             if traveller and traveller._restore_after_kept(booking_id, text) is not None:
                 traveller.notify_traveller(f"{name} could not cancel your stay, Rm {booking['room']}, {dates}. "
@@ -1285,7 +1298,37 @@ class TripState:
         self.hotel_bookings.insert(0, booking)
         if hs.covers_today(booking):
             room["status"] = "held"
+        self.message_about("hotel", booking, "booked")
         return booking
+
+    # ======================================================================
+    # WhatsApp + email to the customer and the restaurant / hotel (notifier.py)
+    # ======================================================================
+    def business_contact(self, kind):
+        """The restaurant's / hotel's name, WhatsApp mobile and email (sample values fill gaps
+        in a world saved before these fields existed)."""
+        base, live = (RESTAURANT_PROFILE, self.restaurant_profile) if kind == "restaurant" else (HOTEL_PROFILE, self.hotel_profile)
+        profile = {**base, **live}
+        return {"name": profile["name"], "phone": profile.get("whatsapp") or profile.get("phone", ""),
+                "email": profile.get("email", "")}
+
+    def customer_contact(self, booking):
+        """The guest's mobile (from the booking) and, for an app booking, their account email."""
+        traveller = self.traveller_for(booking)
+        email = traveller.profile.get("email", "") if traveller is not None else ""
+        return {"name": booking.get("name") or booking.get("guest") or "Guest",
+                "phone": booking.get("phone", ""), "email": email}
+
+    def message_about(self, kind, booking, event, fee=0):
+        """Booking / cancellation news by WhatsApp and email (see notifier.EVENTS)."""
+        if kind == "restaurant":
+            when = f"{parse_date(booking['date']).strftime('%a %d %b')}, {rs.ampm(booking['time'])}"
+            what = f"table for {booking['party']} on {when}"
+        else:
+            start, end = hs.booking_dates(booking)
+            what = f"Rm {booking['room']}, {start.strftime('%d %b')}–{end.strftime('%d %b')}"
+        return notifier.booking_event(self.outbox, event, kind, self.business_contact(kind),
+                                      self.customer_contact(booking), what, fee, booking.get("traveller", ""))
 
 
 assert all(isinstance(getattr(TripState, n, None), property) for n in WORLD_FIELDS), "every World field needs _shared()"
@@ -1335,6 +1378,7 @@ def reset_world():
 _GUESTS = {}        # session id -> TripState
 _USERS = {}         # user id -> TripState (loaded from / saved to db.trips)
 _SHARE_TOKENS = {}  # share token -> state key
+_INVITE_TOKENS = {} # invite token -> state key of the trip owner
 _TOUCHED = set()    # keys of states changed by someone else's request (an owner's answer)
 
 
@@ -1452,6 +1496,7 @@ def forget_all():
     _GUESTS.clear()
     _USERS.clear()
     _SHARE_TOKENS.clear()
+    _INVITE_TOKENS.clear()
     _TOUCHED.clear()
 
 
@@ -1478,3 +1523,56 @@ def state_for_session(sid, uid=None):
     if uid:
         return state_for_user(uid) or attach_trip(uid)[0]
     return get_state(sid)
+
+
+# ---------------------------------------------------------------------------
+# Family members: an invite with "Can edit" lets another traveller account edit this trip
+# ---------------------------------------------------------------------------
+def create_invite(state, contact, via, can_edit):
+    invite = {"id": uuid.uuid4().hex[:6], "contact": contact, "via": via,
+              "role": "Can edit" if can_edit else "Can view", "status": "Pending",
+              "token": secrets.token_urlsafe(9)}
+    state.invites.append(invite)
+    _INVITE_TOKENS[invite["token"]] = state.owner_key
+    return invite
+
+
+def trip_for_invite(token):
+    """(owner's TripState, invite) for an invite link, or (None, None)."""
+    key = _INVITE_TOKENS.get(token)
+    if key is None:                                  # after a restart: look through saved trips
+        for user_id in db.users_with_invite_token(token):
+            key = _INVITE_TOKENS[token] = f"u:{user_id}"
+    state = state_for_key(key) if key else None
+    invite = next((i for i in (state.invites if state else []) if i.get("token") == token), None)
+    return (state, invite) if invite else (None, None)
+
+
+def invite_matches(invite, user):
+    """The invite is for this account: same email, or same mobile number."""
+    if invite["via"] == "email":
+        return invite["contact"].strip().lower() == (user["email"] or "").lower()
+    digits = lambda p: notifier.whatsapp_number(p) or ""
+    return bool(user.get("phone")) and digits(invite["contact"]) == digits(user["phone"])
+
+
+def accept_invite(state, invite, user):
+    first_time = invite.get("member_id") != user["id"]
+    invite.update(status="Accepted", member_id=user["id"], member_name=user["name"])
+    if first_time:
+        state.notify_traveller(f"{user['name']} joined this trip as family ({invite['role'].lower()}).", "good")
+        _TOUCHED.add(state.owner_key)
+
+
+def member_can_edit(state, user_id):
+    return any(i.get("member_id") == user_id and i["role"] == "Can edit" for i in state.invites)
+
+
+def family_trips(user_id):
+    """Trips this account can edit as a family member: [(owner user id, owner name)]."""
+    trips = []
+    for owner_id in db.users_with_member(user_id):
+        state = state_for_user(owner_id)
+        if state is not None and member_can_edit(state, user_id):
+            trips.append((owner_id, state.profile.get("name", "")))
+    return trips

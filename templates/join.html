@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Trip invite{% endblock %}
+
+{% block screen %}
+<header class="app-head"><div class="grow"><small class="eyebrow">Trip invite</small><h1>Can't open this invite</h1></div></header>
+<p class="pad">{{ problem }}</p>
+<p class="pad"><a class="btn primary" href="{{ url_for('index') }}">Go to my trip</a></p>
+{% endblock %}

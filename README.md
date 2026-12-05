@@ -215,6 +215,29 @@ The traveller and the owners can be in different browsers: they share one restau
 
 Use **Preview as traveller** on either owner side to jump straight to the matching search results.
 
+### WhatsApp and email messages (`notifier.py`)
+
+Every booking and cancellation also goes out by **WhatsApp and email**, to the **customer** and to the **restaurant / hotel**. Messages are sent the same way as **Share itinerary**: through the person's own WhatsApp and email apps, so no API keys are needed.
+
+| Event                                     | Customer | Restaurant / hotel |
+| ----------------------------------------- | :------: | :----------------: |
+| Booking made (table or room)              |    ✓     |         ✓          |
+| Owner confirms or declines                |    ✓     |                    |
+| Cancellation requested                    |    ✓     |         ✓          |
+| Cancellation approved (with any fee) or refused |    ✓     |         ✓          |
+
+- After the action, a **Send updates** sheet lists each message with a **WhatsApp** button (`https://wa.me/<number>?text=…`, click-to-chat) and an **Email** button (`mailto:` with the subject and body filled in).
+- WhatsApp goes to the mobile number on the booking or in the owner's profile (`whatsapp` in `mock_data.py`); email goes to the traveller's account email and the owner's `email`. A guest who isn't signed in has no email on file, so they only get WhatsApp when the booking has a mobile number.
+- **Messages** in the prototype bar (`/outbox`) lists them all: owners see their business's messages, and a traveller sees the ones about their own trip. Tapping a button marks the message *Sent*.
+
+### Family members editing the trip
+
+**Invite** (utility panel) takes an email or Pakistani mobile number and a permission:
+
+- **Can edit**: the invite link (`/join/<token>`) goes out by WhatsApp or email. The family member signs in or creates an account **with that email or mobile number**, opens the link, and edits the same trip: plans, bookings, notes, removals. The owner sees every change. A banner shows *Editing Ayesha Khan's trip as family*, with **Back to my trip**. They can return later from **Invite → Family trips you can edit**.
+- **Can view**: the link opens the read-only shared itinerary.
+- Only the owner can invite or remove members. Removing someone (or the invite) ends their access on their next request. Profile and password changes always apply to the member's own account.
+
 ### Cancelling a booking, step by step
 
 The traveller un-ticks a destination that has a confirmed hotel booking, the hotel approves the cancellation with a fee, and the traveller pays it (mock payment, no real money).
@@ -324,6 +347,7 @@ TravelCompanion/
 ├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
 ├── hotel_service.py       Daily rates, occupancy, room availability (incl. rooms held by a cancellation request)
 ├── recommender.py         Hybrid recommender for the Trending Destinations cards (numpy)
+├── notifier.py            WhatsApp (wa.me) + email (mailto:) messages for bookings, cancellations, invites
 ├── budget.py              Trip budget: whole-trip estimate (travel + stays + food) and how each option fits
 ├── mock_data.py           Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
 ├── views/
@@ -339,6 +363,7 @@ TravelCompanion/
 │   ├── _modals.html              Profile, Password, Share, Calendar [12], Invite, Remove destination, City picker, Map, Reviews
 │   ├── _reviews.html             Reviews block (traveller sheet + owner Guest Reviews card)
 │   ├── mega.html · minimal.html · results.html · itinerary.html · shared.html · flows.html
+│   ├── outbox.html · join.html   Messages (WhatsApp / email) and a bad invite link
 │   ├── _itinerary_body.html      Blocks, leg pills and calendar grid (shared with the read-only view)
 │   ├── restaurant/               dashboard.html, menu.html, _owner_modals.html, _owner_macros.html
 │   └── hotel/                    dashboard.html
@@ -390,7 +415,7 @@ Every button calls a JSON endpoint. The endpoint changes the `TripState` and ret
 | Budget: options displayed accordingly (brief)     | Trip budget in the trip form; every fare, stay and restaurant shows whether it fits; *Within budget only*; Recommended stays prefer fits; Itinerary budget card                     |
 | FR4 Filter by price, nearest tourist spot, rating | Price slider, min rating (live, incl. new reviews), type, distance to **any** tourist spot (*Within 1/3/5/10 km*)                                                                        |
 | Reviews of stays & restaurants                    | Rating bars, aspect scores, filters, sort, Helpful, write / delete your own; owners reply from **Guest Reviews**                                                                           |
-| FR5 Calendar, invite, collaboration               | `[12]` Google Calendar links + `.ics`, Share link, Invite                                                                                                                                    |
+| FR5 Calendar, invite, collaboration               | `[12]` Google Calendar links + `.ics`, Share link, Invite (family members with **Can edit** edit the same trip)                                                                                                                                    |
 | FR6 Party size                                    | Adults + Children (under 10)                                                                                                                                                                     |
 | FR7 Date filtering                                | Start / return dates, itinerary calendar grid                                                                                                                                                    |
 | FR8 Sightseeing with reviews                      | Search → Sights, itinerary Sightseeing tags                                                                                                                                                     |

@@ -35,7 +35,7 @@ def test_root_redirects_to_the_owner_dashboard_last_viewed(client, owner_page, t
 def test_share_page_renders_read_only_copy(api):
     code, body = api.post("/api/share")
     html = api.page("/share/" + body["token"])
-    assert "Only the trip owner can edit it" in html
+    assert "Only the trip owner and family members they invited to edit can change it" in html
 
 
 def test_unknown_share_token_is_404(client):
