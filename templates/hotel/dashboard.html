@@ -39,8 +39,8 @@
       <h1>Hotel Owner Dashboard</h1>
       <p class="muted small">{{ hotel.name }} · {{ hotel.area }}, Islamabad</p>
     </div>
-    <button type="button" class="icon-btn bell" data-open="hotel-alerts" aria-label="Booking alerts, {{ pending_count }} pending{% if cancel_requests %}, {{ cancel_requests|length }} cancellation request{{ 's' if cancel_requests|length != 1 }}{% endif %}">
-      🔔{% if alert_count %}<b class="bell-badge">{{ alert_count }}</b>{% endif %}</button>
+    {# Booking alerts + notifications in one popup (the number counts alerts waiting for an answer) #}
+    {{ m.bell_button("hotel-alerts") }}
     <button type="button" class="avatar-btn" data-open="hotel-profile" aria-label="Hotel profile">
       <span class="avatar">{{ hotel.owner.split()|map('first')|join }}</span></button>
   </div>
@@ -199,6 +199,9 @@
     </li>
     {% endfor %}
   </ul>
+  <h3 class="sub">Notifications</h3>
+  {{ m.notif_list(notifications) }}
+  <p class="muted small">These are also sent to you by WhatsApp and email when those are set up. <a href="{{ url_for('outbox') }}">Message log</a></p>
 </section>
 
 <section class="sheet" id="modal-hotel-booking" role="dialog" aria-modal="true" aria-labelledby="ttlHB" hidden>

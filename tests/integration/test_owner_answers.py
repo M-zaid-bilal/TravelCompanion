@@ -64,7 +64,7 @@ def test_confirm_all_also_confirms_the_travellers_table(api, table_booking, empt
     block, event, booking = table_booking
     api.post("/api/restaurant/bookings/confirm-all")
     assert event["status"] == "Confirmed by restaurant"
-    assert len(empty_state.traveller_updates) == 1           # only the traveller's own table sends an update
+    assert len(empty_state.owner_answers()) == 1           # only the traveller's own table sends an update
 
 
 def test_restaurant_dashboard_offers_confirm_and_decline_for_the_new_table(api, table_booking):
@@ -75,7 +75,7 @@ def test_restaurant_dashboard_offers_confirm_and_decline_for_the_new_table(api, 
 
 def test_dismiss_one_update(api, confirmed_hotel_booking, empty_state):
     empty_state.notify_traveller("Another owner answer", "good")          # newest first
-    newest, confirmation = empty_state.traveller_updates
+    newest, confirmation = empty_state.owner_answers()
     api.post("/api/updates/read", id=newest["id"])
     assert newest["read"] is True and confirmation["read"] is False
     banner = updates_banner(api.page("/minimal"))

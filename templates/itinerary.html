@@ -9,6 +9,7 @@
           aria-pressed="{{ 'true' if state.edit_mode else 'false' }}">{{ m.icon("check" if state.edit_mode else "edit") }} {{ 'Done' if state.edit_mode else 'Edit' }}</button>
   <button class="icon-btn boxed" data-open="calendar" data-account aria-label="Add to Google Calendar">{{ m.cal12() }}</button>
   <button class="icon-btn boxed" data-open="share" data-account aria-label="Share itinerary">{{ m.icon("share") }}</button>
+  {{ m.bell_button() }}
 </header>
 
 {% if state.edit_mode %}<p class="edit-banner">{{ m.icon("edit", "inline") }} Edit mode: change notes, add or remove stops, events and blocks.</p>{% endif %}

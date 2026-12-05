@@ -22,7 +22,6 @@
         body: JSON.stringify(data),
       });
       const json = await res.json();
-      if (json.messages && json.messages.length) queueMessages(json.messages);
       if (!json.ok && !quiet) toast(json.error || "Something went wrong", { error: true });
       if (json.needs_signin) openModal("profile");
       return json;
@@ -30,37 +29,6 @@
       toast("Could not reach the server.", { error: true });
       return { ok: false, error: "network" };
     }
-  }
-
-  /* WhatsApp / email messages for a booking, cancellation or invite (notifier.py).
-     Kept in sessionStorage so they survive the reload most actions do, then shown in the
-     "Send updates" sheet: each button opens WhatsApp (wa.me) or the email app, ready to send. */
-  function queueMessages(messages) {
-    const queued = JSON.parse(sessionStorage.getItem("otc-messages") || "[]");
-    sessionStorage.setItem("otc-messages", JSON.stringify(queued.concat(messages)));
-    setTimeout(showMessages, 500);
-  }
-
-  function showMessages() {
-    const list = $("#messageList");
-    const messages = JSON.parse(sessionStorage.getItem("otc-messages") || "[]");
-    if (!list || !messages.length) return;
-    sessionStorage.removeItem("otc-messages");
-    list.innerHTML = "";
-    const who = { customer: "customer", restaurant: "restaurant", hotel: "hotel", member: "family member" };
-    for (const msg of messages) {
-      const li = document.createElement("li");
-      li.innerHTML = `<div class="grow"><b></b><small class="muted"></small></div>
-        <a class="btn small primary" target="_blank" rel="noopener"></a>`;
-      li.querySelector("b").textContent = msg.subject;
-      li.querySelector("small").textContent = `To ${msg.name} (${who[msg.audience] || msg.audience}) · ${msg.to}`;
-      const a = li.querySelector("a");
-      a.href = msg.link;
-      a.dataset.messageSent = msg.id;
-      a.textContent = msg.channel === "whatsapp" ? "WhatsApp" : "Email";
-      list.append(li);
-    }
-    openModal("messages");
   }
 
   let toastTimer;
@@ -102,7 +70,6 @@
       sessionStorage.removeItem("otc-toast");
       setTimeout(() => toast(msg), 150);
     }
-    setTimeout(showMessages, 300);
   }
 
   function setBadge(count) {
@@ -1045,6 +1012,16 @@
     }
 
     let el;
+    if ((el = t.closest("[data-bell-role]"))) {
+      // Opening the bell's popup (data-open) marks this role's notifications read.
+      if (Number(el.dataset.unread)) {
+        el.dataset.unread = "0";
+        // A traveller's number is unread notifications; an owner's counts bookings still to answer.
+        if (el.dataset.bellRole === "traveller") el.querySelector(".bell-badge")?.remove();
+        el.querySelector(".bell-dot")?.remove();
+        api("/api/notifications/read", { role: el.dataset.bellRole }, { quiet: true });
+      }
+    }
     if ((el = t.closest("[data-open]"))) return openModal(el.dataset.open);
     if (t.closest("[data-close]") || t.id === "scrim") return closeModal();
     if ((el = t.closest("[data-select-dest]"))) return selectDestination(el);
@@ -1102,10 +1079,9 @@
       }
       return;
     }
-    if ((el = t.closest("[data-message-sent]"))) {
-      // The link itself opens WhatsApp / email; this only marks the message as sent in the outbox.
-      el.closest("li").classList.add("sent");
-      api("/api/outbox/sent", { id: el.dataset.messageSent }, { quiet: true });
+    if ((el = t.closest("[data-message-retry]"))) {
+      const res = await api("/api/outbox/retry", { id: el.dataset.messageRetry });
+      if (res.ok) reload(res.message);
       return;
     }
     if ((el = t.closest("[data-trip-switch]"))) {

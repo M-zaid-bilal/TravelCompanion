@@ -8,6 +8,7 @@
     <header class="app-head">
       <div><small class="eyebrow">View 2 · Minimalist</small><h1>Where to?</h1></div>
       <div class="head-actions">
+        {{ m.bell_button() }}
         <button type="button" class="pill-btn{{ ' on' if state.accessibility_mode }}" data-toggle="accessibility_mode"
                 aria-pressed="{{ 'true' if state.accessibility_mode else 'false' }}">{{ m.icon("access") }} Access</button>
         <button type="button" class="avatar-btn" data-sidebar aria-expanded="{{ 'true' if state.sidebar_open else 'false' }}"

@@ -23,6 +23,9 @@ os.environ.setdefault("OTC_DEMO", "1")
 # Real use hashes passwords with scrypt (slow on purpose); tests use a cheap method so they run fast.
 os.environ.setdefault("OTC_HASH_METHOD", "pbkdf2:sha256:1000")
 os.environ.setdefault("OTC_DB_FAST", "1")
+# Never send real WhatsApp / email from the tests, even if .env has the keys (tests that check
+# sending turn it back on with fake senders).
+os.environ["OTC_SEND_MESSAGES"] = "0"
 
 import db  # noqa: E402
 import state as state_store  # noqa: E402

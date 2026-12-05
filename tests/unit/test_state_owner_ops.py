@@ -59,7 +59,7 @@ def test_hotel_answer_reaches_the_traveller(hotel_trip):
     assert block["stay"]["status"] == "Confirmed by hotel"
     assert trip.traveller_updates[0]["tone"] == "good"
     assert f"Rm {booking['room']}" in trip.traveller_updates[0]["text"]
-    assert trip.unread_updates() == trip.traveller_updates
+    assert trip.unread_updates() == trip.owner_answers()                  # "request sent" is in the bell only
 
 
 def test_hotel_decline_reaches_the_traveller(hotel_trip):
@@ -182,5 +182,5 @@ def test_confirm_all_bookings_confirms_pending_and_tells_traveller(table_trip):
     assert trip.confirm_all_bookings() == 4             # 3 sample bookings + the traveller's
     assert all(b["status"] == "Confirmed" for b in trip.current_bookings)
     assert event["status"] == "Confirmed by restaurant"
-    assert len(trip.traveller_updates) == 1
+    assert len(trip.owner_answers()) == 1
     assert trip.confirm_all_bookings() == 0

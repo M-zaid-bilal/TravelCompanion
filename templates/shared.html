@@ -6,6 +6,7 @@
 <header class="app-head">
   <div class="grow"><small class="eyebrow">Shared with you · read-only</small>
     <h1>{{ shared.profile.name.split()[0] }}'s Travel Itinerary</h1></div>
+  {{ m.bell_button() }}
 </header>
 <p class="edit-banner">{{ m.icon("eye", "inline") }} You're viewing a shared link. Only the trip owner and family members they invited to edit can change it.</p>
 {% with st=shared, readonly=True %}{% include "_itinerary_body.html" %}{% endwith %}

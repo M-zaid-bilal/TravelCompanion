@@ -36,6 +36,7 @@
   "map": '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
   "eye": '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   "copy": '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   "mail": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   "chat": '<path d="M4 20l1.5-4A8 8 0 1 1 8 18.5z"/>',
   "logout": '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>',
@@ -268,4 +269,30 @@
   </table>
   <p class="muted small">T = trend (7-day weighted activity), C = context (season, party, fare from From, budget), U = your saves, clicks and similar travellers.</p>
 </div>
+{%- endmacro %}
+
+
+{# In-app notifications (the bell): used by the Notifications popup and the hotel's merged bell #}
+{% macro notif_list(notifications) -%}
+{% if notifications %}
+<ul class="notif-list">
+  {% for n in notifications %}
+  <li class="notif {{ n.tone }}{{ ' unread' if not n.read }}">
+    <span class="u-icon" aria-hidden="true">{{ {'good': '✓', 'bad': '!', 'info': 'i'}.get(n.tone, 'i') }}</span>
+    <div class="grow"><span>{{ n.text }}</span>{% if n.at %}<small class="muted">{{ n.at }}</small>{% endif %}</div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No notifications yet. Bookings and cancellations show up here.</p>
+{% endif %}
+{%- endmacro %}
+
+
+{# The bell on every screen (same look as the hotel owner's). Opens the Notifications popup,
+   or the hotel's merged Booking alerts popup on the hotel dashboard (target="hotel-alerts"). #}
+{% macro bell_button(target="notifications") -%}
+<button type="button" class="icon-btn bell" data-open="{{ target }}" data-bell-role="{{ bell.role }}" data-unread="{{ bell.unread }}"
+        aria-label="Notifications{% if bell.role != 'traveller' %}, {{ bell.count }} waiting for your answer{% endif %}{{ ', %d unread'|format(bell.unread) if bell.unread }}">
+  🔔{% if bell.count %}<b class="bell-badge">{{ bell.count }}</b>{% elif bell.dot %}<b class="bell-dot" aria-hidden="true"></b>{% endif %}</button>
 {%- endmacro %}

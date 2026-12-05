@@ -46,7 +46,7 @@
   {% block stage %}
   <div class="stage">
     <div class="phone" id="phone">
-      <div class="status-bar" aria-hidden="true">
+      <div class="status-bar">
         <span id="clock">{{ now.strftime('%H:%M') }}</span>
         <span class="sb-icons">{% if state.offline_mode %}✈ Offline{% else %}5G ▂▄▆█{% endif %} &nbsp;🔋 82%</span>
       </div>
@@ -72,7 +72,7 @@
       <section class="updates" id="travellerUpdates" role="status" aria-label="Booking updates">
         {% for n in traveller_updates[:3] %}
         <div class="update {{ n.tone }}" data-update="{{ n.id }}">
-          <span class="u-icon" aria-hidden="true">{{ '✓' if n.tone == 'good' else '!' }}</span>
+          <span class="u-icon" aria-hidden="true">{{ {'good': '✓', 'bad': '!', 'info': 'i'}.get(n.tone, 'i') }}</span>
           <span class="u-text">{{ n.text }}</span>
           <button type="button" class="icon-btn mini" data-update-dismiss="{{ n.id }}" aria-label="Dismiss update">{{ m.icon("close") }}</button>
         </div>
