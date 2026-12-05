@@ -8,6 +8,8 @@ A working Python (Flask) web prototype of a travel app for Pakistan and South As
   <img src="docs/screenshots/hero.png" alt="Traveller home screen, Restaurant Owner dashboard and Hotel Owner dashboard side by side" width="900">
 </p>
 
+**New to the app?** Read the [User Guide](USER_GUIDE.md): step-by-step help for travellers, restaurant owners and hotel owners. It's also built into the app: tap **Help** in the bottom bar (`/guide`) to see only the sections for your role.
+
 **Contents:** [Quick start](#quick-start) · [Accounts and sign-in](#accounts-and-sign-in) · [Traveller](#traveller) · [Restaurant Owner](#restaurant-owner--alis-kitchen-karachi) · [Hotel Owner](#hotel-owner--margalla-view-hotel-islamabad) · [How the roles connect](#how-the-roles-connect) · [Cancelling a booking](#cancelling-a-booking-step-by-step) · [Smart features](#smart-features) · [Architecture](#architecture) · [Requirement coverage](#requirement-coverage) · [Testing](#testing) · [Deployment notes](#deployment-notes) · [Assumptions](#assumptions)
 
 ---
@@ -347,6 +349,7 @@ TravelCompanion/
 ├── restaurant_service.py  Hours summary, opening checks, price/offer maths, traveller summary
 ├── hotel_service.py       Daily rates, occupancy, room availability (incl. rooms held by a cancellation request)
 ├── recommender.py         Hybrid recommender for the Trending Destinations cards (numpy)
+├── guide.py               In-app User Guide (/guide): renders USER_GUIDE.md, only the sections for the user's role
 ├── notifier.py            WhatsApp (wa.me) + email (mailto:) messages for bookings, cancellations, invites
 ├── budget.py              Trip budget: whole-trip estimate (travel + stays + food) and how each option fits
 ├── mock_data.py           Cities, landmarks, stays, dining, sights + restaurant and hotel data (PKR)
@@ -364,6 +367,7 @@ TravelCompanion/
 │   ├── _reviews.html             Reviews block (traveller sheet + owner Guest Reviews card)
 │   ├── mega.html · minimal.html · results.html · itinerary.html · shared.html · flows.html
 │   ├── outbox.html · join.html   Messages (WhatsApp / email) and a bad invite link
+│   ├── guide.html                In-app User Guide
 │   ├── _itinerary_body.html      Blocks, leg pills and calendar grid (shared with the read-only view)
 │   ├── restaurant/               dashboard.html, menu.html, _owner_modals.html, _owner_macros.html
 │   └── hotel/                    dashboard.html
@@ -373,12 +377,13 @@ TravelCompanion/
 │   ├── js/restaurant.js · hotel.js · reviews.js · plan.js
 │   └── vendor/mermaid.min.js     (MIT licence)
 ├── docs/screenshots/             Images used in this README
+├── USER_GUIDE.md                 Step-by-step guide for travellers and owners
 ├── INTERACTIONS.md               Every control: action, result, requirement + Mermaid diagrams
 ├── .github/workflows/tests.yml   CI: runs the tests on every push and pull request
 ├── tests/                        pytest suite: unit/, integration/, regression/, e2e/ (+ conftest.py fixtures)
 ├── check_app.py                  Original script-style checks (kept for now)
 ├── pytest.ini                    Test paths; browser tests opt-in with -m e2e
-├── requirements.txt              Flask, numpy, Authlib, requests, python-dotenv
+├── requirements.txt              Flask, numpy, Authlib, requests, python-dotenv, markdown
 ├── .env.example                  OTC_SECRET, GOOGLE_CLIENT_ID / SECRET, OTC_DEMO, ... (copy to .env)
 └── requirements-dev.txt          + pytest, playwright (tests only)
 ```
