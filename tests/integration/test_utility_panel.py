@@ -52,7 +52,8 @@ def test_invite_by_email_or_mobile(api, state, contact, via):
     code, body = api.post("/api/invite", contact=contact, role="view")
     assert body["ok"] and body["invite"]["via"] == via
     assert body["invite"]["role"] == "Can view" and body["invite"]["status"] == "Pending"
-    assert state.invites == body["invites"]
+    assert [i["id"] for i in state.invites] == [i["id"] for i in body["invites"]]
+    assert "token" not in body["invite"]          # the join link is only sent to the invited person
 
 
 def test_invite_with_edit_role(api):

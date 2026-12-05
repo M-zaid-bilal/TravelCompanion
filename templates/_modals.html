@@ -95,24 +95,50 @@
   </div>
 </section>
 
-{# ---------------- Invite (FR5 collaboration) ---------------- #}
+{# ---------------- Invite (FR5 collaboration) ----------------
+   "Can edit" lets the family member's own account edit this trip (they open the invite link and
+   sign in with the invited email / mobile). The link goes out by WhatsApp or email (notifier.py). #}
 <section class="sheet" id="modal-invite" role="dialog" aria-modal="true" aria-labelledby="ttlInvite" hidden>
-  <header class="sheet-head"><h2 id="ttlInvite">Invite travellers</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <header class="sheet-head"><h2 id="ttlInvite">Invite family</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  {% if family_owner %}
+  <p class="muted small">You're editing {{ family_owner }}'s trip. Only {{ family_owner.split()[0] }} can invite or remove people.</p>
+  {% else %}
   <form class="stack" data-form="invite">
     <label>Email or mobile<input name="contact" placeholder="sister@example.com or 0333-7654321" required></label>
     <label>Permission
-      <select name="role"><option value="view">Can view</option><option value="edit">Can edit</option></select></label>
+      <select name="role"><option value="edit">Can edit (family plans the trip with you)</option><option value="view">Can view</option></select></label>
     <p class="form-error" role="alert"></p>
     <button class="btn primary block" type="submit">{{ m.icon("invite") }} Send invite</button>
   </form>
+  {% endif %}
   <h3 class="sub">Trip members</h3>
   <ul class="invite-list" id="inviteList">
     <li><span class="avatar sm">{{ state.profile.name.split()|map('first')|join }}</span> {{ state.profile.name }} <em>Owner</em></li>
     {% for i in state.invites %}
-    <li data-invite="{{ i.id }}"><span class="avatar sm">{{ i.contact[0]|upper }}</span> {{ i.contact }} <em>{{ i.role }} · {{ i.status }}</em>
-      <button class="icon-btn" data-invite-remove="{{ i.id }}" aria-label="Remove {{ i.contact }}">{{ m.icon("close") }}</button></li>
+    <li data-invite="{{ i.id }}"><span class="avatar sm">{{ (i.member_name or i.contact)[0]|upper }}</span> {{ i.member_name or i.contact }} <em>{{ i.role }} · {{ i.status }}</em>
+      {% if not family_owner %}<button class="icon-btn" data-invite-remove="{{ i.id }}" aria-label="Remove {{ i.contact }}">{{ m.icon("close") }}</button>{% endif %}</li>
     {% endfor %}
   </ul>
+  {% if family_trips %}
+  <h3 class="sub">Family trips you can edit</h3>
+  <ul class="invite-list">
+    {% if family_owner %}<li><button type="button" class="btn small ghost" data-trip-switch="mine">Back to my own trip</button></li>{% endif %}
+    {% for owner_id, owner_name in family_trips %}
+    <li><span class="avatar sm">{{ owner_name[0]|upper }}</span> {{ owner_name }}'s trip
+      {% if owner_name != family_owner %}<button type="button" class="btn small ghost" data-trip-switch="{{ owner_id }}">Edit</button>{% else %}<em>editing now</em>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{# ---------------- Send updates: WhatsApp / email for a booking, cancellation or invite ----------------
+   Filled by static/js/app.js from the "messages" in an API answer. The buttons open WhatsApp
+   (wa.me click-to-chat) or the email app with the message ready, like Share itinerary. #}
+<section class="sheet" id="modal-messages" role="dialog" aria-modal="true" aria-labelledby="ttlMessages" hidden>
+  <header class="sheet-head"><h2 id="ttlMessages">Send updates</h2><button class="icon-btn" data-close aria-label="Close">{{ m.icon("close") }}</button></header>
+  <p class="muted small">Tell the customer and the {{ 'hotel' if owner_view == 'hotel' else 'restaurant / hotel' }} on WhatsApp or by email. Each button opens the app with the message ready to send.</p>
+  <ul class="msg-list" id="messageList"></ul>
+  <a class="linkish small" href="{{ url_for('outbox') }}">All messages</a>
 </section>
 
 {# ---------------- Un-ticking a destination card that has plans / bookings in it ----------------

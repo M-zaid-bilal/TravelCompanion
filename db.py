@@ -200,3 +200,19 @@ def users_with_share_token(token):
     with connect() as conn:
         rows = conn.execute("SELECT user_id, data FROM trips WHERE data LIKE ?", (f'%"share_token": "{token}"%',)).fetchall()
     return [row["user_id"] for row in rows if json.loads(row["data"]).get("share_token") == token]
+
+
+def users_with_invite_token(token):
+    """User ids whose saved trip has an invite with this token (used after a restart)."""
+    with connect() as conn:
+        rows = conn.execute("SELECT user_id, data FROM trips WHERE data LIKE ?", (f'%"token": "{token}"%',)).fetchall()
+    return [row["user_id"] for row in rows
+            if any(i.get("token") == token for i in json.loads(row["data"]).get("invites", []))]
+
+
+def users_with_member(member_id):
+    """User ids whose saved trip lists this account as an accepted family member."""
+    with connect() as conn:
+        rows = conn.execute("SELECT user_id, data FROM trips WHERE data LIKE ?", ('%"member_id": %',)).fetchall()
+    return [row["user_id"] for row in rows
+            if any(i.get("member_id") == member_id for i in json.loads(row["data"]).get("invites", []))]

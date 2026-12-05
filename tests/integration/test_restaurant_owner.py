@@ -222,4 +222,4 @@ def test_hide_and_show_booking_notification(api, state):
 
 def test_menu_page_shows_the_live_booking_alert(api, state):
     html = api.page("/restaurant/menu")
-    assert "<b>XYZ</b> booked a table" in html
+    assert "<b>Rida</b> booked a table" in html

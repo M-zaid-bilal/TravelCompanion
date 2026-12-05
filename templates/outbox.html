@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Messages{% endblock %}
+
+{% block screen %}
+<header class="app-head">
+  <div class="grow"><small class="eyebrow">WhatsApp &amp; email</small><h1>Messages</h1></div>
+</header>
+<p class="muted small pad">Booking, cancellation and invite messages for
+  {% if user and user.role == 'restaurant' %}{{ state.restaurant_profile.name }} and its customers
+  {% elif user and user.role == 'hotel' %}{{ state.hotel_profile.name }} and its guests
+  {% else %}your trip{% endif %}. Tap a button to send it from WhatsApp or your email app.</p>
+{% if messages %}
+<ul class="msg-list">
+  {% for msg in messages %}
+  <li class="msg {{ msg.channel }}">
+    <div class="grow"><b>{{ msg.subject }}</b>
+      <small class="muted">To {{ msg.name }}{% if msg.audience in ('restaurant', 'hotel') %} ({{ msg.audience }}){% endif %} · {{ 'WhatsApp' if msg.channel == 'whatsapp' else 'Email' }} {{ msg.to }} · {{ msg.at }}</small>
+      <p>{{ msg.body }}</p></div>
+    <a class="btn small {{ 'primary' if msg.status != 'Sent' else 'ghost' }}" href="{{ msg.link }}" target="_blank" rel="noopener"
+       data-message-sent="{{ msg.id }}">{{ m.icon("chat" if msg.channel == 'whatsapp' else "mail") }} {{ 'Send again' if msg.status == 'Sent' else ('WhatsApp' if msg.channel == 'whatsapp' else 'Email') }}</a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty pad">No messages yet. Book or cancel a table or room and they appear here.</p>
+{% endif %}
+{% endblock %}
+
+{% block notes %}
+<ul class="notes">
+  <li>Each booking and cancellation makes a WhatsApp and an email message for the customer and for the restaurant / hotel.</li>
+  <li>The buttons open WhatsApp (wa.me) or your email app with the message filled in, the same way Share itinerary works.</li>
+  <li>Owners see their business's messages; a traveller sees the ones about their own trip.</li>
+</ul>
+{% endblock %}

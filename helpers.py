@@ -11,7 +11,7 @@ import uuid
 from flask import g, jsonify, request, session
 
 import db
-from state import attach_trip, get_state, reset_state, state_for_user
+from state import attach_trip, get_state, member_can_edit, reset_state, state_for_user
 
 
 def current_user():
@@ -32,11 +32,35 @@ def current_state():
         session["sid"] = uuid.uuid4().hex
     user = current_user()
     if user:
+        family = family_trip_state(user)
+        if family is not None:
+            return family
         state = state_for_user(user["id"])
         if state is None:                       # account without a saved trip yet
             state, _ = attach_trip(user["id"])
         return state
     return get_state(session["sid"])
+
+
+def own_state():
+    """This account's own trip (never a family member's trip it is editing)."""
+    user = current_user()
+    if user:
+        return state_for_user(user["id"]) or attach_trip(user["id"])[0]
+    return current_state()
+
+
+def family_trip_state(user):
+    """The trip of another traveller this account is editing as a family member, or None.
+    Access ends as soon as the owner removes the invite or makes it view-only."""
+    owner_id = session.get("trip_of")
+    if not owner_id:
+        return None
+    state = state_for_user(owner_id) if owner_id != user["id"] else None
+    if state is not None and member_can_edit(state, user["id"]):
+        return state
+    session.pop("trip_of", None)
+    return None
 
 
 def sign_in(user):
@@ -58,6 +82,7 @@ def sign_in(user):
 
 def sign_out():
     session.pop("uid", None)
+    session.pop("trip_of", None)
     session.pop("demo_return", None)
     g.pop("user_id", None)
 

@@ -326,6 +326,8 @@ RESTAURANT_PROFILE = {
     "city": "karachi",
     "cuisine": "Pakistani & Chinese",
     "phone": "021-35871234",
+    "whatsapp": "0321-1112233",  # owner's mobile: booking + cancellation messages (notifier.py)
+    "email": "ali@aliskitchen.pk",
 }
 
 WEEK_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -364,7 +366,7 @@ POPULAR_DISHES = [
 CURRENT_BOOKINGS = [
     {"id": "bk-1", "name": "Ali", "party": 2, "phone": "+92 316 2345678", "time": "08:00", "status": "Pending", "source": "Phone"},
     {"id": "bk-2", "name": "Subhan", "party": 3, "phone": "0387-6543210", "time": "12:00", "status": "Pending", "source": "Phone"},
-    {"id": "bk-3", "name": "XYZ", "party": 2, "phone": "0321-1112233", "time": "13:00", "status": "Pending", "source": "App"},
+    {"id": "bk-3", "name": "Rida", "party": 2, "phone": "0321-1112233", "time": "13:00", "status": "Pending", "source": "App"},
 ]
 
 
@@ -411,6 +413,8 @@ HOTEL_PROFILE = {
     "area": "F-7",
     "city": "islamabad",
     "phone": "051-2654321",
+    "whatsapp": "0333-5550101",  # owner's mobile: booking + cancellation messages (notifier.py)
+    "email": "owner@margallaview.pk",
 }
 
 ROOM_TYPES = [
@@ -439,9 +443,9 @@ HOTEL_ROOMS = sorted(
 HOTEL_BOOKINGS = [
     {"id": "hb-1", "guest": "Zaid", "room": 102, "type": "standard", "start_offset": 0, "nights": 1,
      "phone": "0300-5551234", "status": "Pending", "source": "Online"},
-    {"id": "hb-2", "guest": "Eva Elfie", "room": 104, "type": "standard", "start_offset": 2, "nights": 2,
+    {"id": "hb-2", "guest": "Rizwan", "room": 104, "type": "standard", "start_offset": 2, "nights": 2,
      "phone": "0333-4442211", "status": "Pending", "source": "Online"},
-    {"id": "hb-3", "guest": "Sims", "room": 112, "type": "standard", "start_offset": 1, "nights": 2,
+    {"id": "hb-3", "guest": "Usman", "room": 112, "type": "standard", "start_offset": 1, "nights": 2,
      "phone": "0345-7788990", "status": "Pending", "source": "Phone"},
 ]
 

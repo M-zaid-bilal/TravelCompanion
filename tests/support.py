@@ -10,7 +10,12 @@ DEMO_OWNERS = {"restaurant": {"email": "ali@aliskitchen.pk", "password": "kitche
 def live_state(client):
     """The TripState this client's session sees right now (signed-in account, else guest)."""
     with client.session_transaction() as sess:
-        sid, uid = sess.get("sid"), sess.get("uid")
+        sid, uid, trip_of = sess.get("sid"), sess.get("uid"), sess.get("trip_of")
+    if trip_of and uid:                                  # editing a family member's trip
+        from state import member_can_edit, state_for_user
+        family = state_for_user(trip_of)
+        if family is not None and member_can_edit(family, uid):
+            return family
     if sid is None:
         client.get("/minimal")
         with client.session_transaction() as sess:
